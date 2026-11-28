@@ -87,3 +87,11 @@ export function casasDecimais(s: string): number {
 export function novaChave(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Math.random().toString(36).slice(2)}${Date.now()}`;
 }
+
+/**
+ * A tabela oficial de fundamentações legais grava quebras de linha como as sequências literais
+ * "\n" e "\r\n" (texto copiado da lei). Apenas apresentação: o conteúdo não é alterado.
+ */
+export function textoOficial(texto: string): string {
+  return texto.replace(/\\r\\n|\\n|\\r/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}

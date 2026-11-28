@@ -10,7 +10,15 @@ const MAX_TEXTO_CHARS = 500_000;
 const MAX_TEXTO_RESPOSTA = 20_000;
 const HEADERS = { "Cache-Control": "no-store" };
 
-const erro = (status: number, mensagem: string) => NextResponse.json({ erro: mensagem }, { status, headers: HEADERS });
+/** Mesmo formato de erro das demais rotas: { erro: { codigo, mensagem } } (src/app/api/_lib/http.ts). */
+const CODIGO_POR_STATUS: Record<number, string> = {
+  400: "ENTRADA_INVALIDA",
+  413: "CORPO_GRANDE_DEMAIS",
+  415: "TIPO_NAO_SUPORTADO",
+  500: "ERRO_INTERNO",
+};
+const erro = (status: number, mensagem: string) =>
+  NextResponse.json({ erro: { codigo: CODIGO_POR_STATUS[status] ?? "ERRO", mensagem } }, { status, headers: HEADERS });
 
 /**
  * POST multipart (campo `file`) ou JSON `{ texto }`.

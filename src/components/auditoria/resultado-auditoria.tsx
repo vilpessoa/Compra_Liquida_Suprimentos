@@ -231,7 +231,7 @@ export function ResultadoAuditoriaView({ r }: { r: ResultadoAuditoria }) {
       ) : null}
 
       <p className="text-xs text-muted-foreground">
-        Proveniência: adapter {r.proveniencia.adapter} · versão da base {r.proveniencia.versaoBase ?? "não informada"} · versão do motor {r.proveniencia.versaoMotor ?? "não informada"}.
+        Proveniência: adapter {r.proveniencia.adapter} · versão da base {r.proveniencia.versaoBase ?? "não retornada pelo motor nesta resposta"} · versão do motor {r.proveniencia.versaoMotor ?? "não retornada pelo motor nesta resposta"}.
       </p>
     </section>
   );

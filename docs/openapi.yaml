@@ -12,8 +12,7 @@ info:
     - Nenhum valor tributário é presumido. Quando algo não pode ser determinado, a resposta traz `INDETERMINADO`
       (com `codigo`, `mensagem` e `acao`) e a UI bloqueia a decisão.
     - Todas as respostas usam `Cache-Control: no-store`.
-    - Erros seguem `{ "erro": { "codigo", "mensagem", "campo"?, "detalhes"? } }`, exceto `POST /api/parse-quote`, que
-      usa `{ "erro": "<mensagem>" }`.
+    - Erros seguem `{ "erro": { "codigo", "mensagem", "campo"?, "detalhes"? } }` em todas as rotas.
     - Nenhuma rota exige autenticação no código atual (ver `docs/API_MAP.md` §6.10). Proteja o portal por SSO ou proxy.
 
     **Escopo**: esta especificação não é gerada automaticamente. Os objetos dos motores oficiais estão descritos de
@@ -363,25 +362,25 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErroTexto"
+                $ref: "#/components/schemas/ErroPadrao"
         "413":
           description: Arquivo acima de 5 MiB ou texto acima de 500.000 caracteres.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErroTexto"
+                $ref: "#/components/schemas/ErroPadrao"
         "415":
           description: Content-Type não suportado.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErroTexto"
+                $ref: "#/components/schemas/ErroPadrao"
         "500":
           description: Falha interna. A mensagem não contém conteúdo do documento.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErroTexto"
+                $ref: "#/components/schemas/ErroPadrao"
 
   /api/referencia/ufs:
     get:
@@ -577,13 +576,6 @@ components:
                 properties:
                   campo: { type: string, description: "Caminho do campo (ex.: `itens.0.ncm`)." }
                   mensagem: { type: string }
-    ErroTexto:
-      type: object
-      required: [erro]
-      properties:
-        erro:
-          type: string
-          description: Mensagem em texto (formato específico de `/api/parse-quote`).
     Indeterminado:
       type: object
       description: Resultado que não pode ser determinado a partir das fontes oficiais. A UI bloqueia a decisão.

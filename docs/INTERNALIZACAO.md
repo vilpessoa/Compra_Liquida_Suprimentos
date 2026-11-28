@@ -308,10 +308,10 @@ nome do arquivo não muda sem recompilação.
 
 ## 8. Lacunas técnicas conhecidas (para o backlog)
 
-1. **Timeout no adapter `rfb-http` do Simples** (`RfbHttpSimplesEngine`). Falta `AbortSignal.timeout`, como no regime.
+1. ~~Timeout no adapter `rfb-http` do Simples~~ — resolvido (30 s, erro explícito ao estourar).
 2. **Configuração inválida derruba todas as rotas** (500 `ERRO_INTERNO` em vez de 503). Ver `docs/API_MAP.md` §6.1.
-3. **Formato de erro diferente em `/api/parse-quote`** (`{erro: string}`). Ver `docs/API_MAP.md` §6.6.
-4. **Caminho e cabeçalho do provedor de NF-e fixos** no código. Ver `docs/API_MAP.md` §6.4.
+3. ~~Formato de erro diferente em `/api/parse-quote`~~ — resolvido (formato padrão).
+4. ~~Caminho e cabeçalho do provedor de NF-e fixos~~ — resolvido (`NFE_API_PATH`, `NFE_API_AUTH_HEADER`, `NFE_API_AUTH_PREFIX`, `NFE_API_TIMEOUT_MS`).
 5. **Testes de conformidade ligados aos motores locais**, não aos ports. Ver `docs/API_MAP.md` §5.8.
 6. **DANFSe `rfb-http` sem `stc`** no adapter HTTP, e sem consumidor (a tela usa o padrão `rfb-wasm`). Ver `docs/API_MAP.md` §6.5.
 7. **`REFERENCE_DATA=rfb-http` é stub**, mas a variável é aceita pela configuração. Ver §6.3 do `API_MAP`.

@@ -22,7 +22,9 @@ describe("POST /api/parse-quote", () => {
   });
   it("erros 400/413/415", async () => {
     const post = (init: RequestInit) => POST(new Request("http://x/api/parse-quote", { method: "POST", ...init }));
-    expect((await post({ headers: { "content-type": "text/plain" }, body: "x" })).status).toBe(415);
+    const r415 = await post({ headers: { "content-type": "text/plain" }, body: "x" });
+    expect(r415.status).toBe(415);
+    expect((await r415.json()).erro).toMatchObject({ codigo: "TIPO_NAO_SUPORTADO", mensagem: expect.any(String) });
     expect((await post({ headers: { "content-type": "application/json" }, body: "{}" })).status).toBe(400);
     const fd = new FormData();
     fd.append("file", new File(["x"], "a.exe"));

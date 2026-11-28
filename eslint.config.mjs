@@ -18,6 +18,10 @@ const eslintConfig = [
       "out/**",
       "build/**",
       "next-env.d.ts",
+      // Runtime oficial do Go copiado sem alterações (scripts/build-danfse-wasm.sh).
+      "public/wasm/**",
+      ".rfb/**",
+      "conformance/work/**",
     ],
   },
 ];

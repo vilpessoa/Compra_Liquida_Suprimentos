@@ -160,7 +160,7 @@ Todas as rotas: `runtime = "nodejs"`, `dynamic = "force-dynamic"`, `maxDuration 
 não declaram `maxDuration`; ver arquivos), respostas com `Cache-Control: no-store`.
 
 **Convenção de erro** (`src/app/api/_lib/http.ts`): `{ "erro": { "codigo": "...", "mensagem": "...", "campo"?: "...", "detalhes"?: [{ "campo", "mensagem" }] } }`.
-Exceção: `POST /api/parse-quote` devolve `{ "erro": "<mensagem>" }` (ver §3.11).
+`POST /api/parse-quote` segue o mesmo formato (códigos `ENTRADA_INVALIDA`, `CORPO_GRANDE_DEMAIS`, `TIPO_NAO_SUPORTADO`, `ERRO_INTERNO`).
 
 **Erros comuns (vindos de `_lib/http.ts`)**
 
@@ -437,7 +437,7 @@ Exceção: `POST /api/parse-quote` devolve `{ "erro": "<mensagem>" }` (ver §3.1
   }
   ```
   Cada campo preenchido traz `trecho` (cópia literal do documento). Campo sem evidência fica `null`. `adapter.tipo` vira `heuristica` quando a IA falhou (`AVISO_IA_INDISPONIVEL` em `avisos`).
-- **Erros:** o formato é **`{ "erro": "<mensagem>" }`** (string), diferente do padrão das outras rotas: 400 (corpo inválido, campo `file` ausente, JSON sem `texto`), 413 (arquivo > 5 MiB ou texto > 500.000 caracteres), 415 (tipo não suportado), 500 (`Falha interna ao processar a proposta.`). Códigos `ArquivoInvalidoError` usam 400, 413 ou 415.
+- **Erros:** formato padrão `{ "erro": { "codigo", "mensagem" } }`: 400 (corpo inválido, campo `file` ausente, JSON sem `texto`), 413 (arquivo > 5 MiB ou texto > 500.000 caracteres), 415 (tipo não suportado), 500 (`Falha interna ao processar a proposta.`). Códigos `ArquivoInvalidoError` usam 400, 413 ou 415.
 - **Exemplo:** `{ "texto": "<texto-copiado-da-proposta>" }`.
 
 ---
@@ -691,15 +691,15 @@ export interface DanfseRendererPort {
 ### 6.3 `REFERENCE_DATA=rfb-http` é um stub
 A criação do adapter exige `RTC_API_URL`. Depois disso, **todas** as chamadas rejeitam com `ReferenceDataRfbHttpNaoImplementadoError`, que não é `ErroEntrada`. Como resultado, as rotas `/api/referencia/*` e `/api/equalizar` respondem **500 `ERRO_INTERNO`**. Não use essa opção em produção.
 
-### 6.4 `NFE_API_URL` não controla caminho nem cabeçalho
+### 6.4 Contrato do provedor NF-e configurável por variáveis
 `createNfeConsulta()` aceita `NFE_API_PATH` (padrão `/nfe/{chave}`), `NFE_API_AUTH_HEADER` (padrão `Authorization`), `NFE_API_AUTH_PREFIX` (padrão `Bearer `) e `NFE_API_TIMEOUT_MS` (padrão 15000). O contrato padrão continua sendo uma suposição (§4.4) e precisa ser validado com o provedor real; a resposta ainda deve trazer o XML no corpo.
 
 ### 6.5 `DanfseRendererPort`: `rfb-http` sem consumidor e sem `stc`
 - A tela `/danfse` usa o renderer `rfb-wasm` por padrão. O `.wasm` (~28 MB) é servido de `public/wasm` com cache `immutable` (`next.config.ts`) e carregado no navegador. O adapter `rfb-http` não tem consumidor no código atual.
 - `HttpDanfseRenderer` não envia `stc`; o serviço usa `0` (Válida). NFS-e substituída (1) ou cancelada (2) não é gerada por essa via.
 
-### 6.6 Formato de erro divergente em `/api/parse-quote`
-Devolve `{ "erro": "<string>" }`; as outras rotas, `{ "erro": { codigo, mensagem, ... } }`. O cliente `src/components/shared/api.ts` trata os dois formatos, mas quem consumir a API diretamente precisa saber disso.
+### 6.6 Formato de erro em `/api/parse-quote` (resolvido)
+A rota passou a usar o mesmo formato das demais: `{ "erro": { codigo, mensagem } }`.
 
 ### 6.7 Motores oficiais contatam a internet no modo offline
 Nos dois motores oficiais, `VersaoOfflineService` consulta uma URL de versão no evento `ApplicationReadyEvent` (regime regular: até 3 tentativas com backoff de 2 s; ver também `docs/INTERNALIZACAO.md` §6.3). O padrão aponta para `https://piloto-cbs.tributos.gov.br/...`. A variável é `VERSAO_OFFLINE_URL` no regime regular e `VERSAO_URL` no Simples (**nomes diferentes**). Em rede corporativa sem acesso à internet, o motor sobe com avisos de falha, mas não para. Defina a variável para um endereço interno ou bloqueie a saída (§8).

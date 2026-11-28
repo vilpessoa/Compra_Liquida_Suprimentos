@@ -4,7 +4,7 @@ import { AlertTriangle, Ban, Trophy } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Chip, Painel } from "@/components/shared/tone";
-import { dataBr, moeda, numero } from "@/components/shared/format";
+import { dataBr, moeda, numero, textoOficial } from "@/components/shared/format";
 import type { ItemResultado, MotivoIndeterminado, Ranking, ResultadoProposta } from "@/lib/procurement/tipos";
 
 const ZERO = /^0+(\.0+)?$/;
@@ -404,9 +404,9 @@ function DetalheItem({ it, aberto }: { it: ItemResultado; aberto?: boolean }) {
             <ul className="space-y-1.5 text-xs">
               {it.fundamentacaoLegal.map((l, i) => (
                 <li key={i} className="[overflow-wrap:anywhere]">
-                  {l.textoCurto ? <strong>{l.textoCurto}</strong> : null}
-                  {l.texto ? <span className="block">{l.texto}</span> : null}
-                  {l.referenciaNormativa ? <span className="block text-muted-foreground">{l.referenciaNormativa}</span> : null}
+                  {l.textoCurto ? <strong>{textoOficial(l.textoCurto)}</strong> : null}
+                  {l.texto ? <span className="block whitespace-pre-line">{textoOficial(l.texto)}</span> : null}
+                  {l.referenciaNormativa ? <span className="block whitespace-pre-line text-muted-foreground">{textoOficial(l.referenciaNormativa)}</span> : null}
                 </li>
               ))}
             </ul>
