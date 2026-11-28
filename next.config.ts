@@ -1,8 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // Bibliotecas de leitura de documentos rodam apenas no servidor (Node), sem bundling.
-  serverExternalPackages: ["pdf-parse", "mammoth", "xlsx"],
+  // Bibliotecas de leitura de documentos e o validador XSD (xmllint-wasm, que carrega worker/wasm por caminho) rodam apenas no servidor (Node), sem bundling.
+  serverExternalPackages: ["pdf-parse", "mammoth", "xlsx", "xmllint-wasm"],
   async headers() {
     return [
       {
