@@ -44,3 +44,4 @@ next-env.d.ts
 /.rfb/
 /conformance/work/
 /conformance/.tools/
+!.env.example
