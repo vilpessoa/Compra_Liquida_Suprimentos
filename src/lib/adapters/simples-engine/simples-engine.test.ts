@@ -57,3 +57,13 @@ describe("RfbHttpSimplesEngine (repasse 1:1)", () => {
     expect(urls[1]).toBe("http://h/api/calculadora/simples-nacional/atividades?data=2027-06-30&anexos=I&anexos=III%2CV");
   });
 });
+
+describe("RfbHttpSimplesEngine — timeout", () => {
+  it("falha com mensagem clara quando o serviço não responde no prazo", async () => {
+    const { RfbHttpSimplesEngine } = await import("./rfb-http-simples-engine");
+    const lento: typeof fetch = (_u, init) =>
+      new Promise((_r, rej) => init?.signal?.addEventListener("abort", () => rej(new DOMException("abort", "AbortError"))));
+    const motor = new RfbHttpSimplesEngine("http://localhost:1/api", lento, 20);
+    await expect(motor.calcularClassico({} as never)).rejects.toThrow(/não respondeu em 20 ms/);
+  });
+});

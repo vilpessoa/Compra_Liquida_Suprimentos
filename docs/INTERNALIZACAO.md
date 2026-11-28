@@ -211,8 +211,9 @@ Pontos obrigatórios:
   `NFE_API_KEY`.
 - **O contrato do provedor é uma suposição** (`docs/API_MAP.md` §4.4): `GET {NFE_API_URL}/nfe/{chave}` com
   `Authorization: Bearer <chave>`, resposta `application/xml`. Não há equivalente oficial nos repositórios da RFB lidos.
-- **O caminho e o cabeçalho não são configuráveis por variável** (§6.4 do `API_MAP`). Se o provedor real for diferente,
-  é preciso alterar o código ou escrever um novo adapter (checklist em `docs/API_MAP.md` §5.8).
+- **Caminho, cabeçalho, prefixo e timeout são configuráveis** por `NFE_API_PATH`, `NFE_API_AUTH_HEADER`,
+  `NFE_API_AUTH_PREFIX` e `NFE_API_TIMEOUT_MS` (§6.4 do `API_MAP`). Se o provedor não devolver o XML no corpo,
+  é preciso escrever um novo adapter (checklist em `docs/API_MAP.md` §5.8).
 - **Sem provedor, o fluxo continua funcionando:** o usuário anexa o XML manualmente na auditoria (`POST /api/auditar-nfe`).
   A tela `/auditoria-nfe` envia o XML para `POST /api/auditar-nfe`. A consulta por chave aparece como não configurada enquanto `NFE_API_URL` e `NFE_API_KEY` estiverem vazias.
 

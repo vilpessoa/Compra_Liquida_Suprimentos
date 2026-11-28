@@ -19,14 +19,30 @@ export class RfbHttpSimplesEngine implements SimplesEnginePort {
   readonly id = "rfb-http";
   private readonly base: string;
   private readonly fetchImpl: typeof fetch;
+  private readonly timeoutMs: number;
 
-  constructor(baseUrl: string, fetchImpl: typeof fetch = (...args) => fetch(...args)) {
+  constructor(baseUrl: string, fetchImpl: typeof fetch = (...args) => fetch(...args), timeoutMs = 30_000) {
     const base = baseUrl.trim().replace(/\/+$/, "");
     if (!/^https?:\/\//i.test(base)) {
       throw new Error(`URL do serviço do Simples Nacional inválida: "${baseUrl}"`);
     }
     this.base = base;
     this.fetchImpl = fetchImpl;
+    this.timeoutMs = timeoutMs;
+  }
+
+  /** Mesma política do adapter do regime regular: estouro de tempo vira exceção, nunca resultado parcial. */
+  private async chamar(url: string, init: RequestInit): Promise<Response> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    try {
+      return await this.fetchImpl(url, { ...init, signal: controller.signal });
+    } catch (e) {
+      if (controller.signal.aborted) throw new Error(`Serviço do Simples Nacional não respondeu em ${this.timeoutMs} ms.`);
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   calcularClassico(op: OperacaoSimplesInput): Promise<RespostaObservabilidade> {
@@ -49,7 +65,7 @@ export class RfbHttpSimplesEngine implements SimplesEnginePort {
   }
 
   private async post(caminho: string, corpo: unknown): Promise<RespostaObservabilidade> {
-    const resposta = await this.fetchImpl(`${this.base}${caminho}`, {
+    const resposta = await this.chamar(`${this.base}${caminho}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(corpo),
@@ -64,7 +80,7 @@ export class RfbHttpSimplesEngine implements SimplesEnginePort {
     if (consulta.tpDoc != null) q.set("tpDoc", consulta.tpDoc);
     if (consulta.cClassTrib != null) q.set("cClassTrib", consulta.cClassTrib);
     const qs = q.toString();
-    const resposta = await this.fetchImpl(`${this.base}${caminho}${qs ? `?${qs}` : ""}`, {
+    const resposta = await this.chamar(`${this.base}${caminho}${qs ? `?${qs}` : ""}`, {
       method: "GET",
       headers: { Accept: "application/json" },
     });
