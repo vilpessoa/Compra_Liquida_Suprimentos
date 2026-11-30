@@ -283,8 +283,8 @@ Proteção mínima **opt-in** (não altera a demonstração quando as variáveis
 abuso da rota de IA (custo por chamada).
 
 **O que NÃO cobre:** identidade individual (um único token para todos, sem usuários, papéis ou trilha de auditoria por
-pessoa); revogação por usuário (só trocando o token, o que invalida os cookies); proteção contra força bruta em
-`/api/acesso` (sem limite próprio); limite de taxa global entre instâncias; as rotas `/wasm` e `/xsd`, `/_next` e o favicon
+pessoa); revogação por usuário (só trocando o token, o que invalida os cookies); proteção global contra força bruta (`/api/acesso` tem limite fixo de 10 tentativas por minuto por IP,
+sempre ativo com a proteção ligada, mas o contador é por instância); limite de taxa global entre instâncias; as rotas `/wasm` e `/xsd`, `/_next` e o favicon
 (isentos por serem estáticos); TLS e cabeçalhos de segurança (responsabilidade do proxy). **Para produção corporativa,
 coloque o portal atrás de SSO ou de um proxy reverso que autentique o usuário** e aplique rate limit/WAF globais.
 

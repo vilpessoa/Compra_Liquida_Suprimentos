@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { COOKIE_ACESSO, valorDoCookie } from "../_lib/acesso";
 import { DELETE, POST } from "./route";
+import { LIMITE_TENTATIVAS_ACESSO_POR_MIN, resetRateLimit } from "../_lib/rate-limit";
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  resetRateLimit();
+});
 
 const post = (corpo: unknown) =>
   POST(new Request("http://localhost/api/acesso", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) }));
@@ -51,5 +55,14 @@ describe("/api/acesso", () => {
     const r = await DELETE();
     expect(r.status).toBe(200);
     expect(r.headers.get("set-cookie")).toMatch(/Max-Age=0/i);
+  });
+
+  it("limita tentativas por IP mesmo sem RATE_LIMIT_PER_MIN (força bruta)", async () => {
+    vi.stubEnv("PORTAL_ACCESS_TOKEN", "segredo-de-teste");
+    vi.stubEnv("RATE_LIMIT_PER_MIN", "");
+    for (let i = 0; i < LIMITE_TENTATIVAS_ACESSO_POR_MIN; i++) expect((await post({ token: "errado" })).status).toBe(401);
+    const r = await post({ token: "segredo-de-teste" });
+    expect(r.status).toBe(429);
+    expect(r.headers.get("Retry-After")).not.toBeNull();
   });
 });

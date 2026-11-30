@@ -207,6 +207,10 @@ paths:
         traz `comparacaoRegime` (diferença de crédito por regime), `simulacaoHibrida` (se `simularHibrido`), além de
         `impacto`, `classificacao` (só com `regraClassificacao`), `avisoSituacaoFiscal` (crédito > 0) e a verificação
         fiscal ecoada. Valores não determináveis saem como a string `INDETERMINADO`, nunca como zero.
+
+        **Classificação por custo líquido (Fase 3):** o gatilho de NEGOCIAR usa `impacto.diferencaCustoLiquidoVsMelhor`
+        (custo líquido da proposta − o da melhor do ranking; a melhor tem 0), só avaliável com ranking comparável. A
+        diferença de crédito por regime (`comparacaoRegime`, `impacto.diferencaCreditoRegime`) é apenas informativa.
       requestBody:
         required: true
         content:
@@ -231,7 +235,7 @@ paths:
         "415":
           $ref: "#/components/responses/TipoNaoSuportado"
         "422":
-          description: "Regra de domínio da entrada (ex.: `DATA_INVALIDA`, `MUNICIPIO_FORA_DA_UF`, `NCM_NBS_EXCLUSIVOS`; Fase 2: `HIBRIDO_SOMENTE_SIMPLES`, `PRECO_RENEGOCIADO_SEM_SIMULACAO`, `PRECO_RENEGOCIADO_TAMANHO`, `PRECO_RENEGOCIADO_INVALIDO`, `VOLUME_ANUAL_INVALIDO`, `DATA_VERIFICACAO_INVALIDA`, `REGRA_CLASSIFICACAO_INVALIDA`, `JUSTIFICATIVA_DECISAO_OBRIGATORIA`)."
+          description: "Regra de domínio da entrada (ex.: `DATA_INVALIDA`, `MUNICIPIO_FORA_DA_UF`, `NCM_NBS_EXCLUSIVOS`; Fase 2: `HIBRIDO_SOMENTE_SIMPLES`, `PRECO_RENEGOCIADO_SEM_SIMULACAO`, `PRECO_RENEGOCIADO_TAMANHO`, `PRECO_RENEGOCIADO_INVALIDO`, `VOLUME_ANUAL_INVALIDO`, `DATA_VERIFICACAO_INVALIDA`, `REGRA_CLASSIFICACAO_INVALIDA`, `REGRA_CAMPO_DESCONTINUADO`, `JUSTIFICATIVA_DECISAO_OBRIGATORIA`)."
           content:
             application/json:
               schema:
@@ -942,23 +946,26 @@ components:
       description: "Regra configurável de classificação. Sem regra, ou sem nenhum critério preenchido, `classificacao` é null com motivo \"regra não configurada\". Nenhum limite é embutido no portal."
       additionalProperties: false
       properties:
-        limiteDiferencaCreditoPercentual:
+        limiteDiferencaCustoLiquidoPercentual:
           $ref: "#/components/schemas/Decimal"
-          description: "Pontos percentuais do valor da operação (ex.: 1.5 = 1,5%). NEGOCIAR se a diferença de crédito por regime (4 casas) for ≥ limite."
+          description: "Pontos percentuais sobre o custo líquido da melhor proposta do ranking (ex.: 1.5 = 1,5%). NEGOCIAR se a diferença de custo líquido da proposta vs. a melhor (4 casas) for ≥ limite. Exige ranking comparável."
+        limiteDiferencaCreditoPercentual:
+          deprecated: true
+          description: "DESCONTINUADO: diferença de crédito não é economia. Se enviado, a API responde 422 `REGRA_CAMPO_DESCONTINUADO` (não há conversão silenciosa); use `limiteDiferencaCustoLiquidoPercentual`."
         limiteImpactoAnual:
           $ref: "#/components/schemas/Decimal"
-          description: "R$ por ano. NEGOCIAR se a diferença de crédito anual projetada (linear) for ≥ limite; exige `volumeAnualEstimado`."
+          description: "R$ por ano. NEGOCIAR se a diferença de custo líquido vs. a melhor proposta, projetada ao ano (linear), for ≥ limite; exige `volumeAnualEstimado` e ranking comparável."
         criticidadesQueExigemNegociacao:
           type: array
           maxItems: 3
           items: { type: string, enum: [ALTA, MEDIA, BAIXA] }
-          description: "NEGOCIAR se a criticidade da proposta está na lista e a diferença de crédito é > 0."
+          description: "NEGOCIAR se a criticidade da proposta está na lista e a diferença de custo líquido vs. a melhor proposta é > 0."
     ValorOuIndeterminado:
       description: "Decimal em texto, ou a string `INDETERMINADO` quando não determinável pelas fontes oficiais (nunca assume zero)."
       type: string
     ComparacaoRegime:
       type: object
-      description: "Diferença de crédito por regime: o crédito que o comprador teria se este fornecedor apurasse IBS/CBS no regime regular (mesma operação, mesma regra de crédito), menos o crédito obtido. Fornecedor regular OK: obtido = regular, diferença \"0.00\" por definição; regular INDETERMINADO segue INDETERMINADO."
+      description: "INFORMATIVA (não é critério de classificação). Diferença de crédito por regime: o crédito que o comprador teria se este fornecedor apurasse IBS/CBS no regime regular (mesma operação, mesma regra de crédito), menos o crédito obtido. Fornecedor regular OK: obtido = regular, diferença \"0.00\" por definição; regular INDETERMINADO segue INDETERMINADO."
       properties:
         status: { type: string, enum: [OK, INDETERMINADO] }
         rotulo: { type: string, const: "Diferença de crédito por regime" }
@@ -1006,6 +1013,28 @@ components:
         ressalvas: { type: array, items: { type: string } }
         avisos: { type: array, items: { type: string } }
         avisoSituacaoFiscal: { type: [string, "null"] }
+    DiferencaCustoLiquidoVsMelhor:
+      type: object
+      description: "Custo líquido da proposta − custo líquido da melhor proposta do ranking (gatilho de NEGOCIAR). Só existe com ranking comparável e a proposta nele; senão `status: NAO_AVALIADO` com o motivo do ranking. A melhor proposta tem diferença 0."
+      properties:
+        status: { type: string, enum: [OK, NAO_AVALIADO] }
+        motivo: { type: string, description: "Presente quando NAO_AVALIADO (motivo do ranking)." }
+        melhor:
+          type: [object, "null"]
+          properties:
+            indice: { type: integer }
+            fornecedor: { type: string }
+            custoLiquido: { type: string }
+        custoLiquidoProposta: { type: [string, "null"] }
+        diferenca: { type: [string, "null"], description: "R$ (≥ 0)." }
+        percentual: { type: [string, "null"], description: "% sobre o custo líquido da melhor (4 casas); null com `motivoPercentual` se a base for zero." }
+        motivoPercentual: { type: string }
+        projecaoAnual:
+          type: [object, "null"]
+          description: "null sem `volumeAnualEstimado`. Diferença × (volume anual ÷ valor da operação da cotação)."
+          properties:
+            rotulo: { type: string, const: "projeção linear a partir desta cotação" }
+            diferencaAnual: { $ref: "#/components/schemas/ValorOuIndeterminado" }
     MetricasImpacto:
       type: object
       properties:
@@ -1013,7 +1042,8 @@ components:
         motivo: { type: string }
         criticidade: { type: [string, "null"], enum: [ALTA, MEDIA, BAIXA, null] }
         creditoRecuperavelCotacao: { $ref: "#/components/schemas/ValorOuIndeterminado" }
-        diferencaCreditoRegime: { type: [string, "null"], description: "null = não se aplica (fornecedor regular)." }
+        diferencaCreditoRegime: { type: [string, "null"], description: "INFORMATIVA, não é critério de classificação. null = não se aplica (fornecedor regular)." }
+        diferencaCustoLiquidoVsMelhor: { $ref: "#/components/schemas/DiferencaCustoLiquidoVsMelhor" }
         volumeAnualEstimado: { type: [string, "null"] }
         fatorProjecao: { type: [string, "null"], description: "volume anual ÷ valor da operação da cotação (8 casas, exibição)." }
         projecaoAnual:

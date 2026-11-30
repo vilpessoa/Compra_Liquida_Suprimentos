@@ -133,7 +133,28 @@ export function TabelaComparativa({ propostas, ranking }: { propostas: Resultado
     },
     { rotulo: "Custo Líquido Efetivo", forte: true, cel: (p) => <Celula p={p} valor={p.valores?.custoLiquido} /> },
     {
-      rotulo: "Diferença de crédito por regime",
+      rotulo: "Diferença de custo líquido vs. melhor proposta",
+      cel: (p) => {
+        const d = p.impacto?.diferencaCustoLiquidoVsMelhor;
+        if (!d) return <span className="text-xs text-muted-foreground">não disponível</span>;
+        if (d.status !== "OK") return <span className="block text-right text-xs text-muted-foreground [overflow-wrap:anywhere]" data-testid={`dif-custo-${p.indice + 1}`}>não avaliado: {d.motivo}</span>;
+        return (
+          <span className="num flex min-w-0 flex-col items-end text-right" data-testid={`dif-custo-${p.indice + 1}`}>
+            <ValorMoeda v={d.diferenca} sinal />
+            <span className="block text-right text-[11px] font-normal text-muted-foreground">
+              {d.percentual === null ? `% não avaliado: ${d.motivoPercentual}` : <><ValorPontos v={d.percentual} /> sobre a melhor</>}
+            </span>
+            {d.projecaoAnual ? (
+              <span className="block text-right text-[11px] font-normal text-muted-foreground">
+                anual: <ValorMoeda v={d.projecaoAnual.diferencaAnual} sinal /> ({d.projecaoAnual.rotulo})
+              </span>
+            ) : null}
+          </span>
+        );
+      },
+    },
+    {
+      rotulo: "Diferença de crédito por regime — informativa, não é critério",
       cel: (p) => {
         const c = p.comparacaoRegime;
         if (c === undefined) return <span className="text-xs text-muted-foreground">não disponível</span>;

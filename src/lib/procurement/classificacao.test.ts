@@ -40,10 +40,10 @@ describe("classificacao: regra configurável", () => {
     expect(() => normalizarRegra({ limiteDiferencaCustoLiquidoPercentual: "abc" })).toThrow();
   });
 
-  it("campo antigo limiteDiferencaCustoLiquidoPercentual => ErroEntrada REGRA_CAMPO_DESCONTINUADO (sem conversão silenciosa)", () => {
-    const antiga = { limiteDiferencaCustoLiquidoPercentual: "1" } as unknown as RegraClassificacao;
+  it("campo antigo limiteDiferencaCreditoPercentual => ErroEntrada REGRA_CAMPO_DESCONTINUADO (sem conversão silenciosa)", () => {
+    const antiga = { limiteDiferencaCreditoPercentual: "1" } as unknown as RegraClassificacao;
     expect(() => normalizarRegra(antiga)).toThrowError(/descontinuado.*limiteDiferencaCustoLiquidoPercentual/);
-    expect(() => normalizarRegra(antiga)).toThrowError(expect.objectContaining({ codigo: "REGRA_CAMPO_DESCONTINUADO", campo: "regraClassificacao.limiteDiferencaCustoLiquidoPercentual" }));
+    expect(() => normalizarRegra(antiga)).toThrowError(expect.objectContaining({ codigo: "REGRA_CAMPO_DESCONTINUADO", campo: "regraClassificacao.limiteDiferencaCreditoPercentual" }));
     expect(() => run({ r: antiga })).toThrow();
   });
 

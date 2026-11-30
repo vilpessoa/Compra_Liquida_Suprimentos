@@ -31,9 +31,22 @@ export function resetRateLimit(): void {
 export function aplicarLimite(req: Request): NextResponse | null {
   const limite = limiteConfigurado();
   if (limite === null) return null;
+  return contar(req, "geral", limite);
+}
+
+/**
+ * Tentativas de login em /api/acesso: limite FIXO, sempre ativo quando a proteção está ligada
+ * (independe de RATE_LIMIT_PER_MIN), em contador separado, contra força bruta do token.
+ */
+export const LIMITE_TENTATIVAS_ACESSO_POR_MIN = 10;
+export function aplicarLimiteAcesso(req: Request): NextResponse | null {
+  return contar(req, "acesso", LIMITE_TENTATIVAS_ACESSO_POR_MIN);
+}
+
+function contar(req: Request, espaco: string, limite: number): NextResponse | null {
   const agora = Date.now();
   for (const [k, c] of contadores) if (agora - c.inicio >= JANELA_MS) contadores.delete(k);
-  const ip = ipDe(req);
+  const ip = `${espaco}:${ipDe(req)}`;
   const c = contadores.get(ip) ?? { inicio: agora, usado: 0 };
   c.usado++;
   contadores.set(ip, c);

@@ -152,8 +152,8 @@ export function RegraClassificacaoForm({ regra, erros, onChange }: { regra: Regr
       <div className="grid gap-3 sm:grid-cols-2">
         <Field
           id="regra-pct"
-          label="Limite de diferença de crédito (% do valor da operação)"
-          hint="Em pontos percentuais do valor da operação da cotação (ex.: 1,5 para 1,5%). Vazio = critério não usado."
+          label="Limite de diferença de custo líquido vs. melhor proposta (%)"
+          hint="Em pontos percentuais sobre o custo líquido da melhor proposta do ranking (ex.: 1,5 para 1,5%). Exige ranking comparável. Vazio = critério não usado."
           error={erros["regra.limiteDiferenca"]}
         >
           <Input id="regra-pct" inputMode="decimal" autoComplete="off" value={regra.limiteDiferenca} aria-invalid={erros["regra.limiteDiferenca"] ? true : undefined} aria-describedby="regra-pct-hint" onChange={(ev) => onChange((r) => ({ ...r, limiteDiferenca: ev.target.value }))} />
@@ -161,7 +161,7 @@ export function RegraClassificacaoForm({ regra, erros, onChange }: { regra: Regr
         <Field
           id="regra-imp"
           label="Limite de impacto anual (R$)"
-          hint="Diferença de crédito anual projetada (exige o volume anual estimado da proposta). Vazio = critério não usado."
+          hint="Diferença de custo líquido vs. melhor proposta, projetada ao ano (exige o volume anual estimado da proposta e ranking comparável). Vazio = critério não usado."
           error={erros["regra.limiteImpacto"]}
         >
           <Input id="regra-imp" inputMode="decimal" autoComplete="off" value={regra.limiteImpacto} aria-invalid={erros["regra.limiteImpacto"] ? true : undefined} aria-describedby="regra-imp-hint" onChange={(ev) => onChange((r) => ({ ...r, limiteImpacto: ev.target.value }))} />
@@ -169,7 +169,7 @@ export function RegraClassificacaoForm({ regra, erros, onChange }: { regra: Regr
       </div>
       <fieldset className="space-y-1">
         <legend className="text-sm font-medium">Criticidades que exigem negociação</legend>
-        <p className="text-xs text-muted-foreground">Fornecedor com uma destas criticidades e diferença de crédito maior que zero é sugerido para negociação.</p>
+        <p className="text-xs text-muted-foreground">Fornecedor com uma destas criticidades e custo líquido acima da melhor proposta (diferença maior que zero) é sugerido para negociação.</p>
         <div className="flex flex-wrap gap-x-5 gap-y-1">
           {CRITICIDADES.map((c) => (
             <label key={c} className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">

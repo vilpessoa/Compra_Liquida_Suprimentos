@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { COOKIE_ACESSO, COOKIE_MAX_AGE_S, tokenConfigurado, tokenValido, valorDoCookie } from "../_lib/acesso";
 import { erro, json, lerJson, validar } from "../_lib/http";
+import { aplicarLimiteAcesso } from "../_lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +19,8 @@ const opcoesCookie = () => ({
 export async function POST(req: Request) {
   const token = tokenConfigurado();
   if (!token) return json(200, { ok: true, protegido: false });
+  const limitada = aplicarLimiteAcesso(req);
+  if (limitada) return limitada;
   const corpo = await lerJson(req, 4 * 1024);
   if (!corpo.ok) return corpo.resposta;
   const v = validar(corpoSchema, corpo.valor);

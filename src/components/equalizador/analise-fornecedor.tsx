@@ -8,6 +8,7 @@ import {
   INDETERMINADO as INDET,
   type ComparacaoRegime,
   type DecisaoComprador,
+  type DiferencaCustoLiquidoVsMelhor,
   type MetricasImpacto,
   type RegraClassificacao,
   type ResultadoProposta,
@@ -61,6 +62,7 @@ function CreditoPorRegime({ c }: { c: ComparacaoRegime | null | undefined }) {
   }
   return (
     <Bloco titulo="Crédito por regime" testId="analise-credito-regime">
+      <p className="text-xs font-semibold text-muted-foreground" data-testid="rotulo-informativa">Diferença de crédito por regime — informativa, não é critério</p>
       <p className="text-xs text-muted-foreground">
         <strong>{c.rotulo}.</strong> {c.descricao}
       </p>
@@ -275,6 +277,41 @@ function SimplesHibrido({
 }
 
 // ── 3. Impacto ──
+/** Diferença de custo líquido vs. a melhor proposta do ranking (base do gatilho de NEGOCIAR). Tudo vem calculado da API. */
+function DiferencaCustoLiquido({ d }: { d: DiferencaCustoLiquidoVsMelhor | undefined }) {
+  if (!d) return null;
+  if (d.status !== "OK") {
+    return (
+      <div className="space-y-1 rounded-md bg-muted p-2" data-testid="dif-custo-liquido">
+        <p className="text-xs font-semibold">Diferença de custo líquido vs. melhor proposta</p>
+        <p className="text-xs [overflow-wrap:anywhere]">Não avaliado: {d.motivo}</p>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1 rounded-md bg-muted p-2" data-testid="dif-custo-liquido">
+      <p className="text-xs font-semibold">Diferença de custo líquido vs. melhor proposta</p>
+      <Dl>
+        <Par rotulo="Melhor proposta do ranking">
+          <span className="[overflow-wrap:anywhere]">{d.melhor ? `${d.melhor.fornecedor} (${moeda(d.melhor.custoLiquido)})` : "—"}</span>
+        </Par>
+        <Par rotulo="Diferença (R$)" forte>
+          <ValorMoeda v={d.diferenca} sinal />
+        </Par>
+        <Par rotulo="Diferença (% sobre o custo líquido da melhor)" forte>
+          {d.percentual === null ? <span className="text-xs text-muted-foreground">não avaliado: {d.motivoPercentual}</span> : <ValorPontos v={d.percentual} />}
+        </Par>
+        {d.projecaoAnual ? (
+          <Par rotulo={`Diferença anual projetada (${d.projecaoAnual.rotulo})`}>
+            <ValorMoeda v={d.projecaoAnual.diferencaAnual} sinal />
+          </Par>
+        ) : null}
+      </Dl>
+      {d.diferenca !== null && d.diferenca === "0.00" ? <p className="text-[11px] text-muted-foreground">É a melhor proposta do ranking (diferença 0).</p> : null}
+    </div>
+  );
+}
+
 function Impacto({ i }: { i: MetricasImpacto | undefined }) {
   if (!i) return null;
   return (
@@ -284,7 +321,7 @@ function Impacto({ i }: { i: MetricasImpacto | undefined }) {
         <Par rotulo="Crédito da cotação">
           <ValorMoeda v={i.creditoRecuperavelCotacao} />
         </Par>
-        <Par rotulo="Diferença por regime">
+        <Par rotulo="Diferença de crédito por regime — informativa, não é critério">
           <ValorMoeda v={i.diferencaCreditoRegime} sinal nulo="não se aplica (fornecedor do regime regular)" />
         </Par>
         <Par rotulo="Criticidade">{i.criticidade ? ROTULO_CRITICIDADE[i.criticidade] : <span className="text-xs text-muted-foreground">não informada</span>}</Par>
@@ -292,6 +329,7 @@ function Impacto({ i }: { i: MetricasImpacto | undefined }) {
           {i.volumeAnualEstimado ? <span className="num">{moeda(i.volumeAnualEstimado)}</span> : <span className="text-xs text-muted-foreground">não informado — sem projeção anual</span>}
         </Par>
       </Dl>
+      <DiferencaCustoLiquido d={i.diferencaCustoLiquidoVsMelhor} />
       {i.projecaoAnual ? (
         <div className="space-y-1 rounded-md bg-muted p-2" data-testid="projecao-anual">
           <p className="text-xs font-semibold">{i.projecaoAnual.rotulo}</p>
@@ -300,7 +338,7 @@ function Impacto({ i }: { i: MetricasImpacto | undefined }) {
             <Par rotulo="Crédito anual projetado">
               <ValorMoeda v={i.projecaoAnual.creditoRecuperavelAnual} />
             </Par>
-            <Par rotulo="Diferença por regime anual projetada">
+            <Par rotulo="Diferença de crédito por regime anual projetada (informativa)">
               <ValorMoeda v={i.projecaoAnual.diferencaCreditoRegimeAnual} sinal nulo="não se aplica (fornecedor do regime regular)" />
             </Par>
           </Dl>
@@ -353,8 +391,8 @@ export function RegraAplicada({ r }: { r: NonNullable<ResultadoProposta["classif
   return (
     <dl className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-3" data-testid="regra-aplicada">
       <div>
-        <dt className="text-muted-foreground">Limite de diferença de crédito</dt>
-        <dd className="num font-medium">{r.limiteDiferencaCreditoPercentual === null ? "não definido" : `${numero(r.limiteDiferencaCreditoPercentual)}% do valor`}</dd>
+        <dt className="text-muted-foreground">Limite de diferença de custo líquido vs. melhor proposta</dt>
+        <dd className="num font-medium">{r.limiteDiferencaCustoLiquidoPercentual === null ? "não definido" : `${numero(r.limiteDiferencaCustoLiquidoPercentual)}% sobre o custo líquido da melhor`}</dd>
       </div>
       <div>
         <dt className="text-muted-foreground">Limite de impacto anual</dt>
@@ -480,12 +518,12 @@ export function AnaliseFornecedor({
 
 /** Regra de classificação efetivamente enviada (para o parecer). */
 export function RegraEnviada({ regra }: { regra: RegraClassificacao | undefined }) {
-  const vazia = !regra || (regra.limiteDiferencaCreditoPercentual === undefined && regra.limiteImpactoAnual === undefined && (regra.criticidadesQueExigemNegociacao?.length ?? 0) === 0);
+  const vazia = !regra || (regra.limiteDiferencaCustoLiquidoPercentual === undefined && regra.limiteImpactoAnual === undefined && (regra.criticidadesQueExigemNegociacao?.length ?? 0) === 0);
   if (vazia) return <p className="text-sm">Regra de classificação não configurada: nenhuma sugestão foi calculada (a decisão do comprador, quando registrada, consta abaixo).</p>;
   return (
     <RegraAplicada
       r={{
-        limiteDiferencaCreditoPercentual: regra.limiteDiferencaCreditoPercentual ?? null,
+        limiteDiferencaCustoLiquidoPercentual: regra.limiteDiferencaCustoLiquidoPercentual ?? null,
         limiteImpactoAnual: regra.limiteImpactoAnual ?? null,
         criticidadesQueExigemNegociacao: regra.criticidadesQueExigemNegociacao ?? [],
       }}

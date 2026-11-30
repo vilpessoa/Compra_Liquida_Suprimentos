@@ -344,7 +344,7 @@ export function validarForm(f: EqualizadorForm): { entrada: EntradaEqualizador |
 /** Só envia o que o comprador preencheu; regra totalmente vazia não é enviada (sem regra, sem sugestão). */
 export function regraParaApi(r: RegraForm): RegraClassificacao | null {
   const out: RegraClassificacao = {};
-  if (r.limiteDiferenca.trim() !== "") out.limiteDiferencaCreditoPercentual = normalizarDecimal(r.limiteDiferenca) ?? r.limiteDiferenca.trim();
+  if (r.limiteDiferenca.trim() !== "") out.limiteDiferencaCustoLiquidoPercentual = normalizarDecimal(r.limiteDiferenca) ?? r.limiteDiferenca.trim();
   if (r.limiteImpacto.trim() !== "") out.limiteImpactoAnual = normalizarDecimal(r.limiteImpacto) ?? r.limiteImpacto.trim();
   if (r.criticidades.length > 0) out.criticidadesQueExigemNegociacao = r.criticidades;
   return Object.keys(out).length > 0 ? out : null;
@@ -364,7 +364,7 @@ export function caminhoParaChave(caminho: string): string | null {
   if (m) return `p${m[1]}.verif.${m[2]}`;
   m = /^regraClassificacao\.(\w+)$/.exec(c);
   if (m) {
-    const mp: Record<string, string> = { limiteDiferencaCreditoPercentual: "regra.limiteDiferenca", limiteImpactoAnual: "regra.limiteImpacto", criticidadesQueExigemNegociacao: "regra.criticidades" };
+    const mp: Record<string, string> = { limiteDiferencaCustoLiquidoPercentual: "regra.limiteDiferenca", limiteImpactoAnual: "regra.limiteImpacto", criticidadesQueExigemNegociacao: "regra.criticidades" };
     return mp[m[1]] ?? "regra.geral";
   }
   m = /^propostas\.(\d+)\.aliquotasEfetivasSimples\.(\w+)$/.exec(c);

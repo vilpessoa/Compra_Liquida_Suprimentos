@@ -51,12 +51,33 @@ líquidos atual e do regime regular com o mesmo valor, lado a lado.
 a partir desta cotação". Não considera sazonalidade, mudança de preço, mix nem alíquotas de outros anos. Só existe com volume
 informado; sem ele, `null`. O volume é tratado na mesma base do valor da operação (sem CBS/IBS).
 
-### 4. Classificação configurável
+### 4. Classificação configurável (revisada na Fase 3: gatilho por custo líquido)
 Regra vem na requisição (`regraClassificacao`); o portal não embute limites. Sem regra ou sem critério preenchido:
-`classificacao: null`, "regra não configurada". Precedência: **APOIAR** (Simples, híbrido simulado e OK, **Δ custo líquido < 0**: o híbrido reduz o custo líquido do comprador no preço simulado; ganho de crédito isolado nunca justifica APOIAR, pois CBS/IBS por fora do preço podem piorar o custo — ex.: Simples 950,00 em 2027, crédito 11,15 → 84,56, custo líquido 938,85 → 950,00, Δ +11,15, não apoia) →
-**NEGOCIAR** (diferença % ≥ limite, ou diferença anual projetada ≥ limite, ou criticidade listada com diferença > 0) →
-**MONITORAR** (nenhum atendido e nenhum indeterminado). Métrica indeterminada sem critério atendido ⇒ sem sugestão, com
-motivo. Critérios que dependem de entrada opcional ausente (volume, criticidade) ficam "não avaliados" e listados.
+`classificacao: null`, "regra não configurada".
+
+**Por que mudou.** O gatilho de NEGOCIAR usava a diferença de crédito por regime (Simples × regular). Diferença de crédito não é
+economia: um fornecedor do Simples com custo líquido MENOR que o regular saía "Negociar". Passou a usar o custo líquido.
+A diferença de crédito por regime continua no resultado (`comparacaoRegime`, `impacto.diferencaCreditoRegime`) como
+**informativa** e não é critério.
+
+**Métrica.** `impacto.diferencaCustoLiquidoVsMelhor` = custo líquido da proposta − custo líquido da melhor proposta do
+`ranking` (R$ e % sobre o custo líquido da melhor, 4 casas); a melhor tem 0. Projeção anual = diferença × (volumeAnual ÷ valor da
+operação da cotação), só com volume informado, rotulada "projeção linear a partir desta cotação". Só existe quando a API devolve
+ranking comparável e a proposta consta nele; caso contrário `status: "NAO_AVALIADO"` com o motivo do ranking.
+
+**Regra configurável.** `limiteDiferencaCustoLiquidoPercentual` (substitui `limiteDiferencaCreditoPercentual`), `limiteImpactoAnual`,
+`criticidadesQueExigemNegociacao`. O campo antigo, se enviado, gera 422 `REGRA_CAMPO_DESCONTINUADO` (nunca é convertido em silêncio:
+a base mudou, o limite precisa ser reavaliado).
+
+**Precedência.** **APOIAR** (Simples, híbrido simulado e OK, **Δ custo líquido < 0**: o híbrido reduz o custo líquido do comprador no
+preço simulado; ganho de crédito isolado nunca justifica APOIAR, pois CBS/IBS por fora do preço podem piorar o custo — ex.: Simples 950,00
+em 2027, crédito 11,15 → 84,56, custo líquido 938,85 → 950,00, Δ +11,15, não apoia) →
+**NEGOCIAR** (diferença de custo líquido % ≥ limite, ou diferença anual projetada ≥ `limiteImpactoAnual`, ou criticidade listada com
+diferença de custo líquido > 0) →
+**MONITORAR** (nenhum critério atendido e ao menos um avaliado). Critério sem base (sem ranking comparável, sem volume, sem
+criticidade) vira a linha "não avaliado: <motivo>"; se nenhum critério pôde ser avaliado, sem sugestão, com motivo.
+Caso de referência (2027): proposta regular 950,00 (custo líquido 950,00) e Simples 950,00 (custo líquido 938,85): o Simples é a melhor
+(diferença 0, não é NEGOCIAR por custo); a regular excede a melhor em R$ 11,15 = 1,1876% e, com limite de 1%, é NEGOCIAR.
 **SUBSTITUIR nunca é sugerido**: é julgamento ("sem alternativa viável"), e só existe por `decisaoComprador` com
 `justificativaDecisao`, obrigatória também quando a decisão difere da sugestão ou não há sugestão. A saída registra a regra
 aplicada, cada critério com valores e limites, e a decisão.
