@@ -3,6 +3,31 @@ import type { FlagsCreditoClassificacao, FundamentacaoLegalOficial } from "@/lib
 export type RegimeTributario = "REGULAR" | "SIMPLES_NACIONAL";
 export type StatusProposta = "OK" | "INDETERMINADO" | "COM_RESSALVA";
 
+/** Marca explícita de valor não determinável pelas fontes oficiais (nunca assumir zero). */
+export const INDETERMINADO = "INDETERMINADO" as const;
+/** Valor monetário/percentual em texto decimal, ou a marca INDETERMINADO. */
+export type ValorOuIndeterminado = string | typeof INDETERMINADO;
+
+export type Criticidade = "ALTA" | "MEDIA" | "BAIXA";
+export type DecisaoComprador = "NEGOCIAR" | "APOIAR" | "MONITORAR" | "SUBSTITUIR";
+export type ClasseSugerida = "NEGOCIAR" | "APOIAR" | "MONITORAR";
+
+/** Verificação de situação fiscal feita FORA do portal pelo comprador; apenas ecoada (não altera nenhum cálculo). */
+export interface VerificacaoFiscalComprador {
+  fonte: string;
+  /** YYYY-MM-DD. */
+  data: string;
+}
+
+/** Regra de classificação configurada pelo comprador na requisição (nenhum limite é embutido no portal). */
+export interface RegraClassificacao {
+  /** Em pontos percentuais do valor da operação da cotação (ex.: "1.5" = 1,5%). */
+  limiteDiferencaCreditoPercentual?: string;
+  /** R$ por ano (diferença de crédito anual projetada). */
+  limiteImpactoAnual?: string;
+  criticidadesQueExigemNegociacao?: Criticidade[];
+}
+
 /** Alíquota nominal informada pelo comprador (pontos percentuais, texto decimal) com a citação do ato legal (ADR-005). */
 export interface AliquotaNominalInformada {
   valor: string;
@@ -62,6 +87,21 @@ export interface PropostaEqualizador {
   regime: RegimeTributario;
   aliquotasEfetivasSimples?: AliquotasEfetivasSimplesDeclaradas;
   itens: ItemProposta[];
+  /** Só fornecedor do Simples: simula o cenário "Simples híbrido" (IBS/CBS destacados pelo regime regular, por fora). */
+  simularHibrido?: boolean;
+  /**
+   * Valor UNITÁRIO (sem CBS/IBS) renegociado por item, na mesma ordem de `itens`; `null` mantém o valor proposto.
+   * Só com `simularHibrido`. O portal nunca estima preço.
+   */
+  precoRenegociadoHibrido?: Array<string | null>;
+  /** R$ por ano, na mesma base do valor da operação da cotação (sem CBS/IBS). Habilita a projeção linear. */
+  volumeAnualEstimado?: string;
+  criticidade?: Criticidade;
+  /** Decisão do comprador (confirma ou troca a sugestão). SUBSTITUIR só existe por decisão do comprador. */
+  decisaoComprador?: DecisaoComprador;
+  /** Obrigatória quando a decisão difere da sugestão (ou não há sugestão) ou é SUBSTITUIR. */
+  justificativaDecisao?: string;
+  verificacaoFiscalComprador?: VerificacaoFiscalComprador;
 }
 
 export interface EntradaEqualizador {
@@ -74,6 +114,8 @@ export interface EntradaEqualizador {
   /** Declaração do comprador: aquisição para uso/consumo pessoal (não gera crédito). */
   finalidadeUsoConsumoPessoal: boolean;
   aliquotasNominaisInformadas?: AliquotasNominaisInformadas;
+  /** Regra de classificação (Negociar/Apoiar/Monitorar). Sem regra (ou sem nenhum critério) não há classificação. */
+  regraClassificacao?: RegraClassificacao;
   propostas: PropostaEqualizador[];
 }
 
@@ -162,6 +204,123 @@ export interface ProvenienciaProposta {
   fonteReferencia: string;
 }
 
+/**
+ * Diferença de crédito por regime: o crédito que o comprador teria se ESTE fornecedor apurasse IBS/CBS no regime
+ * regular, menos o crédito obtido com a proposta como está. Só para fornecedor do Simples Nacional.
+ */
+export interface ComparacaoRegime {
+  status: "OK" | "INDETERMINADO";
+  rotulo: "Diferença de crédito por regime";
+  descricao: string;
+  /** Crédito da proposta como recebida (fornecedor do Simples). */
+  creditoObtido: ValorOuIndeterminado;
+  /** Crédito calculado pelo TaxEnginePort (regime regular) com a mesma operação e a mesma regra de crédito. */
+  creditoRegimeRegular: ValorOuIndeterminado;
+  /** creditoRegimeRegular − creditoObtido (positivo = o comprador deixa de ter esse crédito por o fornecedor ser do Simples). */
+  diferencaCredito: ValorOuIndeterminado;
+  /** diferencaCredito ÷ valor da operação × 100 (pontos percentuais, 4 casas, HALF_EVEN). */
+  diferencaPercentualSobreValor: ValorOuIndeterminado;
+  /** Valor da operação (sem CBS/IBS) usado como base do percentual. */
+  valorOperacaoBase: string;
+  /** Origem das alíquotas usadas no cálculo do regime regular. */
+  origemAliquotasRegimeRegular: string;
+  motivo?: string;
+  acao?: string;
+}
+
+export interface SimulacaoHibridaCenarioAtual {
+  creditoRecuperavel: ValorOuIndeterminado;
+  custoLiquido: ValorOuIndeterminado;
+}
+
+/**
+ * Simples híbrido: o fornecedor opta pelo regime regular do IBS/CBS (regime de apuração SOMENTE_RECEITA da tabela
+ * oficial) e destaca CBS/IBS na nota, POR FORA do preço, calculados pelo motor do regime regular.
+ */
+export interface SimulacaoHibrida {
+  status: "OK" | "INDETERMINADO";
+  indeterminacoes: MotivoIndeterminado[];
+  /** Linha oficial (lida do snapshot) que sustenta o cálculo pelo regime regular; `null` se não localizada. */
+  enquadramentoOficial: EnquadramentoHibridoOficial | null;
+  /** Rótulo obrigatório do preço do cenário. */
+  rotuloPreco: string;
+  precoRenegociadoInformado: boolean;
+  /** Preenchidos só quando status OK. */
+  valorOperacao: string | null;
+  tributosDestacados: { cbs: string; ibsUf: string | null; ibsMun: string | null; ibsTotal: string; is: string; total: string } | null;
+  totalDesembolsado: string | null;
+  creditoRecuperavel: string | null;
+  creditoCondicionado: string | null;
+  custoLiquido: string | null;
+  cenarioAtual: SimulacaoHibridaCenarioAtual;
+  /** creditoRecuperavel (híbrido) − creditoRecuperavel (atual). */
+  ganhoCredito: ValorOuIndeterminado;
+  /** custoLiquido (híbrido) − custoLiquido (atual); negativo = o híbrido reduz o custo líquido do comprador. */
+  deltaCustoLiquido: ValorOuIndeterminado;
+  /** Preenchido quando o regime do comprador não toma crédito (Simples ou uso/consumo pessoal). */
+  compradorSemCredito: { codigo: string; mensagem: string } | null;
+  impactoFornecedor: "NAO_DETERMINAVEL";
+  mensagemImpactoFornecedor: string;
+  ressalvas: string[];
+  avisos: string[];
+  avisoSituacaoFiscal: string | null;
+}
+
+export interface EnquadramentoHibridoOficial {
+  fonte: string;
+  regimeApuracao: { id: number; codigo: string; descricao: string; calculaTributos: boolean };
+  /** Combinações de campos do documento (vocabulário CRT / NFS-e) que levam a este regime, lidas do snapshot. */
+  enquadramentos: Array<{ vocabulario: string; crt: number | null; tpRegimeIBSCBS: number | null; opSimpNac: number | null; regApIBSCBSSN: number | null }>;
+  vigenteNaData: boolean;
+  inicioVigencia: string | null;
+  referenciaJava: string;
+}
+
+export interface MetricasImpacto {
+  status: "OK" | "INDETERMINADO";
+  motivo?: string;
+  criticidade: Criticidade | null;
+  /** Crédito total recuperável da cotação (desta proposta). */
+  creditoRecuperavelCotacao: ValorOuIndeterminado;
+  /** `null` = não se aplica (fornecedor do regime regular). */
+  diferencaCreditoRegime: ValorOuIndeterminado | null;
+  volumeAnualEstimado: string | null;
+  /** volumeAnual ÷ valor total da operação da cotação (8 casas, só exibição; a projeção usa a razão exata). */
+  fatorProjecao: ValorOuIndeterminado | null;
+  projecaoAnual: {
+    rotulo: "projeção linear a partir desta cotação";
+    creditoRecuperavelAnual: ValorOuIndeterminado;
+    diferencaCreditoRegimeAnual: ValorOuIndeterminado | null;
+  } | null;
+}
+
+export interface RegraClassificacaoAplicada {
+  limiteDiferencaCreditoPercentual: string | null;
+  limiteImpactoAnual: string | null;
+  criticidadesQueExigemNegociacao: Criticidade[];
+}
+
+export interface Classificacao {
+  /** SUBSTITUIR nunca é sugerido: é julgamento do comprador (ver `substituirRequerConfirmacao`). */
+  sugerida: ClasseSugerida | null;
+  motivoSemSugestao?: string;
+  /** Cada critério avaliado, com valores e limites. */
+  justificativa: string[];
+  regraAplicada: RegraClassificacaoAplicada;
+  substituirRequerConfirmacao: true;
+  decisaoComprador?: DecisaoComprador;
+  justificativaDecisao?: string;
+}
+
+export interface FundamentacaoCitada {
+  /** FDLG_ID da tabela oficial FUNDAMENTACAO_LEGAL. */
+  id: number;
+  textoCurto: string | null;
+  texto: string;
+  referenciaNormativa: string | null;
+  observacao: string;
+}
+
 export interface ResultadoProposta {
   indice: number;
   fornecedor: string;
@@ -175,6 +334,20 @@ export interface ResultadoProposta {
   valores: ValoresProposta | null;
   itens: ItemResultado[];
   proveniencia: ProvenienciaProposta;
+  /** Fase 2 (WP10). Sempre preenchidos por `equalizar()`; opcionais no tipo por retrocompatibilidade. */
+  comparacaoRegime?: ComparacaoRegime | null;
+  simulacaoHibrida?: SimulacaoHibrida | null;
+  impacto?: MetricasImpacto;
+  classificacao?: Classificacao | null;
+  /** Motivo de `classificacao` ser null (ex.: "regra não configurada"). */
+  classificacaoMotivo?: string;
+  /** Decisão do comprador ecoada (existe mesmo sem regra configurada). */
+  decisaoComprador?: { decisao: DecisaoComprador; justificativaDecisao: string | null; sugeridaNoMomento: ClasseSugerida | null } | null;
+  /** Presente em toda proposta com crédito > 0. */
+  avisoSituacaoFiscal?: string | null;
+  /** Fundamentação oficial citada SOMENTE se existe literalmente na tabela oficial. */
+  fundamentacaoCreditoCondicionado?: FundamentacaoCitada | null;
+  verificacaoFiscalComprador?: (VerificacaoFiscalComprador & { rotulo: string }) | null;
 }
 
 export interface PosicaoRanking {

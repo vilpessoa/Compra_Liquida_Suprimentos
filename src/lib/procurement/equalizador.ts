@@ -35,6 +35,8 @@ import type {
 } from "@/lib/ports/simples-engine";
 import { Dc, ZERO, arredondarValorFiscal, casasDecimais, moeda, paraDecimal } from "./decimal";
 import { RESSALVA_CREDITO_PRESUMIDO, creditoDoTributo, motivoSemCredito } from "./credito";
+import { analisarFornecedores, validarEntradaAnalise } from "./analise-fornecedor";
+import { dataValida } from "./datas";
 import { construirRanking } from "./ranking";
 import {
   ErroEntrada,
@@ -64,12 +66,6 @@ export const TP_DOC_NFSE = 91;
 const ORIGEM_BASE_OFICIAL = "base oficial RFB";
 
 // ───────────────────────────── validação da entrada ─────────────────────────────
-
-function dataValida(s: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const d = new Date(`${s}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-}
 
 const RE_ALIQUOTA = /^\d{1,3}(\.\d{1,4})?$/;
 
@@ -533,7 +529,7 @@ async function calcularSimples(
 
 // ───────────────────────────── proposta ─────────────────────────────
 
-async function calcularProposta(
+export async function calcularProposta(
   proposta: PropostaEqualizador,
   indice: number,
   entrada: EntradaEqualizador,
@@ -718,6 +714,7 @@ export async function equalizar(entrada: EntradaEqualizador, deps: DepsEqualizad
     throw new ErroEntrada("MUNICIPIO_FORA_DA_UF", `O município ${mun.nome} (${mun.codigoIbge}) pertence a ${mun.uf}, não a ${entrada.compradorUf}.`, "compradorUf");
   }
   validarAliquotasNominais(entrada.aliquotasNominaisInformadas, ano);
+  validarEntradaAnalise(entrada);
 
   const norm: EntradaEqualizador = { ...entrada, compradorUf: mun.uf };
   const propostas: ResultadoProposta[] = [];
@@ -726,6 +723,8 @@ export async function equalizar(entrada: EntradaEqualizador, deps: DepsEqualizad
     if (!p.itens || p.itens.length === 0) throw new ErroEntrada("ITENS_OBRIGATORIOS", "Cada proposta precisa de ao menos um item.", `propostas[${i}].itens`);
     propostas.push(await calcularProposta(p, i, norm, deps));
   }
+  // Fase 2 (WP10): blocos de análise de fornecedores por proposta; não alteram status, valores nem ranking.
+  const analisadas = await analisarFornecedores({ entrada: norm, propostas, calcular: (p, i) => calcularProposta(p, i, norm, deps) });
   return {
     dataFatoGerador: norm.dataFatoGerador,
     compradorRegime: norm.compradorRegime,
@@ -733,7 +732,7 @@ export async function equalizar(entrada: EntradaEqualizador, deps: DepsEqualizad
     compradorMunicipioIbge: mun.codigoIbge,
     compradorMunicipioNome: mun.nome,
     finalidadeUsoConsumoPessoal: norm.finalidadeUsoConsumoPessoal,
-    propostas,
+    propostas: analisadas,
     ranking: construirRanking(norm, propostas),
   };
 }

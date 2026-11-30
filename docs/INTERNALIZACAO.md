@@ -355,3 +355,10 @@ nome do arquivo não muda sem recompilação.
 6. **Versionamento do `.env.example`:** o `.gitignore` tem `.env*`, que também ignora `.env.example`. Ajuste com uma exceção
    (`!.env.example`) antes de commitar.
 7. **Espelho interno:** Maven, npm e GitHub precisam de espelhos para o build em rede isolada.
+8. **`FornecedorSituacaoFiscalPort` (pendente, aguardando provedor):** o Equalizador não verifica a regularidade fiscal do
+   fornecedor. Hoje toda proposta com crédito > 0 mostra o aviso "Crédito sujeito à quitação do IBS/CBS pelo fornecedor —
+   situação fiscal não verificada por este portal", e o comprador pode registrar a verificação que fez fora do portal
+   (`verificacaoFiscalComprador`, apenas ecoada). Para automatizar, é preciso definir o provedor de **CND** (certidão
+   negativa/positiva com efeitos de negativa) e de **consulta de opção/situação no Simples Nacional por CNPJ**, e então
+   criar o port `FornecedorSituacaoFiscalPort` em `src/lib/ports/` com adapters em `src/lib/adapters/` (padrão ADR-001) e
+   a variável de ambiente correspondente. Sem provedor aprovado, nada é consultado nem presumido (ADR-006).

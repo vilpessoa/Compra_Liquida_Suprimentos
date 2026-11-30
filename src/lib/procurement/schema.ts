@@ -40,6 +40,18 @@ const itemSchema = z
   })
   .strict();
 
+const criticidadeSchema = z.enum(["ALTA", "MEDIA", "BAIXA"]);
+
+const verificacaoFiscalSchema = z.object({ fonte: z.string().trim().min(1), data: z.string().trim().min(1) }).strict();
+
+export const regraClassificacaoSchema = z
+  .object({
+    limiteDiferencaCreditoPercentual: decimal.optional(),
+    limiteImpactoAnual: decimal.optional(),
+    criticidadesQueExigemNegociacao: z.array(criticidadeSchema).max(3).optional(),
+  })
+  .strict();
+
 const propostaSchema = z
   .object({
     fornecedor: z.string().trim().min(1),
@@ -48,6 +60,13 @@ const propostaSchema = z
     regime: z.enum(["REGULAR", "SIMPLES_NACIONAL"]),
     aliquotasEfetivasSimples: z.object({ cbs: decimal, ibs: decimal, referencia: z.string().trim().min(1) }).strict().optional(),
     itens: z.array(itemSchema).min(1).max(990),
+    simularHibrido: z.boolean().optional(),
+    precoRenegociadoHibrido: z.array(decimal.nullable()).max(990).optional(),
+    volumeAnualEstimado: decimal.optional(),
+    criticidade: criticidadeSchema.optional(),
+    decisaoComprador: z.enum(["NEGOCIAR", "APOIAR", "MONITORAR", "SUBSTITUIR"]).optional(),
+    justificativaDecisao: z.string().optional(),
+    verificacaoFiscalComprador: verificacaoFiscalSchema.optional(),
   })
   .strict();
 
@@ -59,6 +78,7 @@ export const entradaEqualizadorSchema = z
     compradorMunicipioIbge: z.number().int(),
     finalidadeUsoConsumoPessoal: z.boolean(),
     aliquotasNominaisInformadas: aliquotasNominaisSchema.optional(),
+    regraClassificacao: regraClassificacaoSchema.optional(),
     propostas: z.array(propostaSchema).min(1).max(3),
   })
   .strict();

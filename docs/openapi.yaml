@@ -202,6 +202,11 @@ paths:
         Calcula, por item, os tributos CBS/IBS/IS pelo motor configurado, os créditos recuperáveis e o ranking das
         propostas. Indeterminações (inclusive `MOTOR_LOCAL_NAO_VALIDADO`) aparecem como `INDETERMINADO` no resultado,
         com HTTP 200.
+
+        **Análise de fornecedores (Fase 2, todos os campos opcionais):** por proposta do Simples Nacional o resultado
+        traz `comparacaoRegime` (diferença de crédito por regime), `simulacaoHibrida` (se `simularHibrido`), além de
+        `impacto`, `classificacao` (só com `regraClassificacao`), `avisoSituacaoFiscal` (crédito > 0) e a verificação
+        fiscal ecoada. Valores não determináveis saem como a string `INDETERMINADO`, nunca como zero.
       requestBody:
         required: true
         content:
@@ -226,7 +231,7 @@ paths:
         "415":
           $ref: "#/components/responses/TipoNaoSuportado"
         "422":
-          description: "Regra de domínio da entrada (ex.: `DATA_INVALIDA`, `MUNICIPIO_FORA_DA_UF`, `NCM_NBS_EXCLUSIVOS`)."
+          description: "Regra de domínio da entrada (ex.: `DATA_INVALIDA`, `MUNICIPIO_FORA_DA_UF`, `NCM_NBS_EXCLUSIVOS`; Fase 2: `HIBRIDO_SOMENTE_SIMPLES`, `PRECO_RENEGOCIADO_SEM_SIMULACAO`, `PRECO_RENEGOCIADO_TAMANHO`, `PRECO_RENEGOCIADO_INVALIDO`, `VOLUME_ANUAL_INVALIDO`, `DATA_VERIFICACAO_INVALIDA`, `REGRA_CLASSIFICACAO_INVALIDA`, `JUSTIFICATIVA_DECISAO_OBRIGATORIA`)."
           content:
             application/json:
               schema:
@@ -901,6 +906,128 @@ components:
           maxItems: 990
           items:
             $ref: "#/components/schemas/ItemProposta"
+        simularHibrido:
+          type: boolean
+          description: "Só fornecedor do Simples (senão 422 `HIBRIDO_SOMENTE_SIMPLES`). Simula o Simples híbrido: CBS/IBS destacados pelo regime regular, por fora do preço (regime de apuração SOMENTE_RECEITA da tabela oficial; ADR-006)."
+        precoRenegociadoHibrido:
+          type: array
+          maxItems: 990
+          description: "Valor UNITÁRIO (sem CBS/IBS) renegociado por item, na ordem de `itens`; `null` mantém o valor proposto. Exige `simularHibrido`. Sem ele, o cenário usa o mesmo valor proposto (rótulo obrigatório)."
+          items:
+            oneOf:
+              - type: string
+              - type: number
+              - type: "null"
+        volumeAnualEstimado:
+          $ref: "#/components/schemas/Decimal"
+          description: "R$ por ano, mesma base do valor da operação da cotação (sem CBS/IBS), > 0. Habilita a projeção linear."
+        criticidade: { type: string, enum: [ALTA, MEDIA, BAIXA] }
+        decisaoComprador:
+          type: string
+          enum: [NEGOCIAR, APOIAR, MONITORAR, SUBSTITUIR]
+          description: "Decisão do comprador. SUBSTITUIR nunca é sugerido pelo portal."
+        justificativaDecisao:
+          type: string
+          description: "Obrigatória (mín. 5 caracteres) quando a decisão é SUBSTITUIR, difere da sugestão ou não há sugestão (422 `JUSTIFICATIVA_DECISAO_OBRIGATORIA`)."
+        verificacaoFiscalComprador:
+          type: object
+          description: "Verificação de situação fiscal feita pelo comprador fora do portal. Apenas ecoada (rótulo \"informado pelo comprador, não verificado pelo portal\"); não altera cálculo."
+          required: [fonte, data]
+          additionalProperties: false
+          properties:
+            fonte: { type: string, minLength: 1 }
+            data: { type: string, format: date }
+    RegraClassificacao:
+      type: object
+      description: "Regra configurável de classificação. Sem regra, ou sem nenhum critério preenchido, `classificacao` é null com motivo \"regra não configurada\". Nenhum limite é embutido no portal."
+      additionalProperties: false
+      properties:
+        limiteDiferencaCreditoPercentual:
+          $ref: "#/components/schemas/Decimal"
+          description: "Pontos percentuais do valor da operação (ex.: 1.5 = 1,5%). NEGOCIAR se a diferença de crédito por regime (4 casas) for ≥ limite."
+        limiteImpactoAnual:
+          $ref: "#/components/schemas/Decimal"
+          description: "R$ por ano. NEGOCIAR se a diferença de crédito anual projetada (linear) for ≥ limite; exige `volumeAnualEstimado`."
+        criticidadesQueExigemNegociacao:
+          type: array
+          maxItems: 3
+          items: { type: string, enum: [ALTA, MEDIA, BAIXA] }
+          description: "NEGOCIAR se a criticidade da proposta está na lista e a diferença de crédito é > 0."
+    ValorOuIndeterminado:
+      description: "Decimal em texto, ou a string `INDETERMINADO` quando não determinável pelas fontes oficiais (nunca assume zero)."
+      type: string
+    ComparacaoRegime:
+      type: object
+      description: "Diferença de crédito por regime: o crédito que o comprador teria se este fornecedor apurasse IBS/CBS no regime regular (mesma operação, mesma regra de crédito), menos o crédito obtido. Só fornecedor do Simples (null para regular)."
+      properties:
+        status: { type: string, enum: [OK, INDETERMINADO] }
+        rotulo: { type: string, const: "Diferença de crédito por regime" }
+        descricao: { type: string }
+        creditoObtido: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+        creditoRegimeRegular: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+        diferencaCredito: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+        diferencaPercentualSobreValor: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+        valorOperacaoBase: { type: string }
+        origemAliquotasRegimeRegular: { type: string }
+        motivo: { type: string }
+        acao: { type: string }
+    SimulacaoHibrida:
+      type: object
+      description: "Cenário Simples híbrido (ADR-006). Tributos destacados pelo regime regular, por fora do preço; impacto no fornecedor é sempre NAO_DETERMINAVEL."
+      properties:
+        status: { type: string, enum: [OK, INDETERMINADO] }
+        indeterminacoes: { type: array, items: { type: object } }
+        enquadramentoOficial:
+          type: [object, "null"]
+          description: "Linha oficial lida do snapshot (RASN_IN_CALCULA_TRIBUTOS = 0; hoje SOMENTE_RECEITA) com a referência ao Java oficial."
+        rotuloPreco: { type: string, description: "\"mesmo valor da operação proposto — ajuste se o fornecedor renegociar\" quando não há preço renegociado." }
+        precoRenegociadoInformado: { type: boolean }
+        valorOperacao: { type: [string, "null"] }
+        tributosDestacados: { type: [object, "null"] }
+        totalDesembolsado: { type: [string, "null"] }
+        creditoRecuperavel: { type: [string, "null"] }
+        creditoCondicionado: { type: [string, "null"] }
+        custoLiquido: { type: [string, "null"] }
+        cenarioAtual:
+          type: object
+          properties:
+            creditoRecuperavel: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+            custoLiquido: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+        ganhoCredito: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+        deltaCustoLiquido: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+        compradorSemCredito: { type: [object, "null"] }
+        impactoFornecedor: { type: string, const: NAO_DETERMINAVEL }
+        mensagemImpactoFornecedor: { type: string }
+        ressalvas: { type: array, items: { type: string } }
+        avisos: { type: array, items: { type: string } }
+        avisoSituacaoFiscal: { type: [string, "null"] }
+    MetricasImpacto:
+      type: object
+      properties:
+        status: { type: string, enum: [OK, INDETERMINADO] }
+        motivo: { type: string }
+        criticidade: { type: [string, "null"], enum: [ALTA, MEDIA, BAIXA, null] }
+        creditoRecuperavelCotacao: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+        diferencaCreditoRegime: { type: [string, "null"], description: "null = não se aplica (fornecedor regular)." }
+        volumeAnualEstimado: { type: [string, "null"] }
+        fatorProjecao: { type: [string, "null"], description: "volume anual ÷ valor da operação da cotação (8 casas, exibição)." }
+        projecaoAnual:
+          type: [object, "null"]
+          description: "null sem volume informado."
+          properties:
+            rotulo: { type: string, const: "projeção linear a partir desta cotação" }
+            creditoRecuperavelAnual: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+            diferencaCreditoRegimeAnual: { type: [string, "null"] }
+    Classificacao:
+      type: object
+      properties:
+        sugerida: { type: [string, "null"], enum: [NEGOCIAR, APOIAR, MONITORAR, null], description: "SUBSTITUIR nunca é sugerido." }
+        motivoSemSugestao: { type: string }
+        justificativa: { type: array, items: { type: string }, description: "Cada critério avaliado, com valores e limites." }
+        regraAplicada: { type: object }
+        substituirRequerConfirmacao: { type: boolean, const: true }
+        decisaoComprador: { type: string, enum: [NEGOCIAR, APOIAR, MONITORAR, SUBSTITUIR] }
+        justificativaDecisao: { type: string }
     EntradaEqualizador:
       type: object
       required: [dataFatoGerador, compradorRegime, compradorUf, compradorMunicipioIbge, finalidadeUsoConsumoPessoal, propostas]
@@ -919,6 +1046,7 @@ components:
           type: boolean
           description: Declaração do comprador. Aquisição para uso ou consumo pessoal não gera crédito.
         aliquotasNominaisInformadas: { $ref: "#/components/schemas/AliquotasNominaisInformadas" }
+        regraClassificacao: { $ref: "#/components/schemas/RegraClassificacao" }
         propostas:
           type: array
           minItems: 1
@@ -939,7 +1067,28 @@ components:
           type: array
           items:
             type: object
-            description: "`ResultadoProposta`: `indice`, `fornecedor`, `status` (OK | INDETERMINADO | COM_RESSALVA), `indeterminacoes[]`, `ressalvas[]`, `avisos[]`, `valores` (null se indeterminada), `itens[]`, `proveniencia`."
+            description: "`ResultadoProposta`: `indice`, `fornecedor`, `status` (OK | INDETERMINADO | COM_RESSALVA), `indeterminacoes[]`, `ressalvas[]`, `avisos[]`, `valores` (null se indeterminada), `itens[]`, `proveniencia` e os blocos da Fase 2 abaixo (não alteram status, valores nem ranking)."
+            properties:
+              comparacaoRegime:
+                oneOf: [{ $ref: "#/components/schemas/ComparacaoRegime" }, { type: "null" }]
+              simulacaoHibrida:
+                oneOf: [{ $ref: "#/components/schemas/SimulacaoHibrida" }, { type: "null" }]
+              impacto: { $ref: "#/components/schemas/MetricasImpacto" }
+              classificacao:
+                oneOf: [{ $ref: "#/components/schemas/Classificacao" }, { type: "null" }]
+              classificacaoMotivo: { type: string, description: "Presente quando `classificacao` é null (ex.: \"regra não configurada\")." }
+              decisaoComprador:
+                type: [object, "null"]
+                description: "Decisão ecoada (existe mesmo sem regra): `{ decisao, justificativaDecisao, sugeridaNoMomento }`."
+              avisoSituacaoFiscal:
+                type: [string, "null"]
+                description: "Presente em toda proposta com crédito > 0: \"Crédito sujeito à quitação do IBS/CBS pelo fornecedor — situação fiscal não verificada por este portal.\""
+              fundamentacaoCreditoCondicionado:
+                type: [object, "null"]
+                description: "Fundamentação oficial (tabela FUNDAMENTACAO_LEGAL, texto literal e `id`) sobre apropriação de crédito na extinção do débito; null se não existir na tabela."
+              verificacaoFiscalComprador:
+                type: [object, "null"]
+                description: "Eco de `verificacaoFiscalComprador` com o rótulo \"informado pelo comprador, não verificado pelo portal\"."
         ranking:
           oneOf:
             - type: object

@@ -11,6 +11,9 @@ export const maxDuration = 60;
  * Entrada: EntradaEqualizador (ver src/lib/procurement/tipos.ts): dataFatoGerador, compradorRegime, compradorUf,
  * compradorMunicipioIbge (destino = local de incidência do IBS), finalidadeUsoConsumoPessoal, aliquotasNominaisInformadas?
  * (valor + citação), propostas[]. Saída: ResultadoEqualizador + proveniencia da base de referência.
+ * Fase 2 (opcional, retrocompatível; ADR-006): regraClassificacao; por proposta simularHibrido, precoRenegociadoHibrido,
+ * volumeAnualEstimado, criticidade, decisaoComprador/justificativaDecisao, verificacaoFiscalComprador. Saída por proposta:
+ * comparacaoRegime, simulacaoHibrida, impacto, classificacao, avisoSituacaoFiscal (valores não determináveis = "INDETERMINADO").
  * 400 entrada malformada (zod) · 422 regra de entrada (ErroEntrada: município, data, citação ...) · 415/413 corpo.
  */
 export async function POST(req: Request) {

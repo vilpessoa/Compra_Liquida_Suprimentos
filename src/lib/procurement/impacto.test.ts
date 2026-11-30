@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import { equalizar } from "./equalizador";
+import { calcularImpacto, ROTULO_PROJECAO_LINEAR } from "./impacto";
+import type { ComparacaoRegime, PropostaEqualizador, ResultadoProposta } from "./tipos";
+import { deps, entrada2026, entrada2027, regular, simples } from "./teste-fixtures";
+
+describe("impacto: métricas e projeção linear", () => {
+  it("sem volume: métricas da cotação e projeções null (nada presumido)", async () => {
+    const r = await equalizar(entrada2027([simples("9", { criticidade: "ALTA" })]), deps);
+    const i = r.propostas[0].impacto!;
+    expect(i).toMatchObject({
+      status: "OK", criticidade: "ALTA", creditoRecuperavelCotacao: "1.06", diferencaCreditoRegime: "6.94",
+      volumeAnualEstimado: null, fatorProjecao: null, projecaoAnual: null,
+    });
+  });
+
+  it("com volume: fator = volume ÷ valor da cotação e projeção = métrica × fator, rotulada como linear", async () => {
+    const r = await equalizar(entrada2027([simples("9", { volumeAnualEstimado: "9000" })]), deps);
+    const i = r.propostas[0].impacto!;
+    // valor da cotação = 90,00 => fator 100; 1,06 × 100 = 106,00 ; 6,94 × 100 = 694,00
+    expect(i.volumeAnualEstimado).toBe("9000");
+    expect(i.fatorProjecao).toBe("100.00000000");
+    expect(i.projecaoAnual).toEqual({ rotulo: "projeção linear a partir desta cotação", creditoRecuperavelAnual: "106.00", diferencaCreditoRegimeAnual: "694.00" });
+    expect(i.projecaoAnual!.rotulo).toBe(ROTULO_PROJECAO_LINEAR);
+  });
+
+  it("projeção usa a razão exata (arredondamento único, HALF_EVEN)", async () => {
+    const r = await equalizar(entrada2027([simples("9", { volumeAnualEstimado: "1000" })]), deps);
+    const i = r.propostas[0].impacto!;
+    expect(i.fatorProjecao).toBe("11.11111111");
+    expect(i.projecaoAnual!.diferencaCreditoRegimeAnual).toBe("77.11"); // 6,94 × 1000 ÷ 90 = 77,1111…
+    expect(i.projecaoAnual!.creditoRecuperavelAnual).toBe("11.78"); // 1,06 × 1000 ÷ 90 = 11,7777…
+  });
+
+  it("fornecedor regular: diferença de regime não se aplica (null), crédito da cotação projetável", async () => {
+    const r = await equalizar(entrada2027([regular("A", "10", { volumeAnualEstimado: "1000" })]), deps);
+    const i = r.propostas[0].impacto!;
+    expect(i.diferencaCreditoRegime).toBeNull();
+    expect(i.projecaoAnual).toMatchObject({ diferencaCreditoRegimeAnual: null });
+    expect(i.creditoRecuperavelCotacao).toBe("8.90"); // 100,00 × (8,8% + 0,05% + 0,05%)
+    expect(i.projecaoAnual!.creditoRecuperavelAnual).toBe("89.00");
+  });
+
+  it("2026, Simples indeterminado: métricas do Simples INDETERMINADO; projeção também (não assume zero)", async () => {
+    const r = await equalizar(entrada2026([simples("9", { volumeAnualEstimado: "9000" })]), deps);
+    const i = r.propostas[0].impacto!;
+    expect(i.status).toBe("INDETERMINADO");
+    expect(i.motivo).toMatch(/Nenhuma métrica base/);
+    expect(i.creditoRecuperavelCotacao).toBe("INDETERMINADO");
+    expect(i.diferencaCreditoRegime).toBe("INDETERMINADO");
+    expect(i.projecaoAnual).toMatchObject({ creditoRecuperavelAnual: "INDETERMINADO", diferencaCreditoRegimeAnual: "INDETERMINADO" });
+  });
+
+  it("valor da operação zero: fator e projeções INDETERMINADO com motivo (sem divisão por zero)", () => {
+    const proposta = { fornecedor: "S", uf: "MG", regime: "SIMPLES_NACIONAL", volumeAnualEstimado: "100", itens: [] } as unknown as PropostaEqualizador;
+    const resultado = {
+      valores: { creditoRecuperavel: { total: "0.00" } },
+      itens: [{ valorOperacao: "0.00" }],
+    } as unknown as ResultadoProposta;
+    const comparacao = { diferencaCredito: "0.00" } as unknown as ComparacaoRegime;
+    const i = calcularImpacto({ proposta, resultado, comparacao });
+    expect(i.fatorProjecao).toBe("INDETERMINADO");
+    expect(i.projecaoAnual).toMatchObject({ creditoRecuperavelAnual: "INDETERMINADO", diferencaCreditoRegimeAnual: "INDETERMINADO" });
+    expect(i.motivo).toMatch(/igual a zero/);
+  });
+
+  it("volume inválido (zero/negativo) => 422 VOLUME_ANUAL_INVALIDO", async () => {
+    await expect(equalizar(entrada2027([simples("9", { volumeAnualEstimado: "0" })]), deps)).rejects.toMatchObject({ codigo: "VOLUME_ANUAL_INVALIDO" });
+    await expect(equalizar(entrada2027([simples("9", { volumeAnualEstimado: "-5" })]), deps)).rejects.toMatchObject({ codigo: "VOLUME_ANUAL_INVALIDO" });
+  });
+});
