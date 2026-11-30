@@ -36,6 +36,9 @@ import {
 export const DESCRICAO_COMPARACAO =
   "Crédito que o comprador teria se este fornecedor apurasse IBS/CBS no regime regular (mesma operação, mesma regra de crédito), menos o crédito obtido com a proposta como está.";
 
+export const OBSERVACAO_COMPARACAO =
+  "Diferença de crédito não é economia: o fornecedor do regime regular destaca CBS/IBS por fora do preço. Compare o custo líquido.";
+
 export function resumirIndeterminacoes(ms: MotivoIndeterminado[]): string {
   const vistos = new Set<string>();
   for (const m of ms) vistos.add(`${m.mensagem}${m.item ? ` (item ${m.item})` : ""}`);
@@ -70,7 +73,7 @@ export async function compararRegime(args: {
       return {
         status: "INDETERMINADO", rotulo, descricao: DESCRICAO_COMPARACAO,
         creditoObtido: INDETERMINADO, creditoRegimeRegular: INDETERMINADO, diferencaCredito: INDETERMINADO, diferencaPercentualSobreValor: INDETERMINADO,
-        valorOperacaoBase: moeda(base), origemAliquotasRegimeRegular: resultado.proveniencia.origemAliquotas,
+        valorOperacaoBase: moeda(base), observacao: OBSERVACAO_COMPARACAO, origemAliquotasRegimeRegular: resultado.proveniencia.origemAliquotas,
         motivo: resumirIndeterminacoes(resultado.indeterminacoes) || "proposta indeterminada",
         ...(acoes(resultado.indeterminacoes) ? { acao: acoes(resultado.indeterminacoes) } : {}),
       };
@@ -79,9 +82,10 @@ export async function compararRegime(args: {
     const temBase = base.gt(0);
     return {
       status: temBase ? "OK" : "INDETERMINADO", rotulo, descricao: DESCRICAO_COMPARACAO,
-      creditoObtido: cred, creditoRegimeRegular: cred, diferencaCredito: "0.00",
+      creditoObtido: cred, creditoRegimeRegular: cred, diferencaCredito: "0.00", custoLiquidoAtual: resultado.valores.custoLiquido,
+      custoLiquidoRegimeRegularMesmoValor: resultado.valores.custoLiquido,
       diferencaPercentualSobreValor: temBase ? "0.0000" : INDETERMINADO,
-      valorOperacaoBase: moeda(base), origemAliquotasRegimeRegular: resultado.proveniencia.origemAliquotas,
+      valorOperacaoBase: moeda(base), observacao: OBSERVACAO_COMPARACAO, origemAliquotasRegimeRegular: resultado.proveniencia.origemAliquotas,
       motivo: temBase
         ? "fornecedor já apura IBS/CBS no regime regular — diferença por regime nula por definição"
         : "Valor da operação igual a zero: não há base para o percentual.",
@@ -101,6 +105,7 @@ export async function compararRegime(args: {
       diferencaCredito: "0.00",
       diferencaPercentualSobreValor: pct,
       valorOperacaoBase: moeda(base),
+      observacao: OBSERVACAO_COMPARACAO,
       origemAliquotasRegimeRegular: "não aplicável: o comprador não toma crédito",
       motivo: sem.mensagem,
       ...(pct === INDETERMINADO ? { acao: "Valor da operação igual a zero: não há base para o percentual." } : {}),
@@ -144,6 +149,9 @@ export async function compararRegime(args: {
     diferencaCredito: diferenca,
     diferencaPercentualSobreValor: pct,
     valorOperacaoBase: moeda(base),
+    observacao: OBSERVACAO_COMPARACAO,
+    ...(resultado.valores ? { custoLiquidoAtual: resultado.valores.custoLiquido } : {}),
+    ...(regular.valores ? { custoLiquidoRegimeRegularMesmoValor: regular.valores.custoLiquido } : {}),
     origemAliquotasRegimeRegular: regular.proveniencia.origemAliquotas,
     ...(motivos.length ? { motivo: motivos.join(" || ") } : {}),
     ...(dicas.length ? { acao: dicas.join(" | ") } : {}),

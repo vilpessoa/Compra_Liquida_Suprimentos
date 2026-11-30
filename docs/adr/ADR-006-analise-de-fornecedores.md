@@ -40,6 +40,12 @@ do comprador e, a partir de 2027, as alíquotas nominais informadas) é calculad
 crédito** (`credito.ts`). `diferencaCredito = crédito regular − crédito obtido`. Lado indeterminado ⇒ diferença
 `INDETERMINADO`. Fornecedor já do regime regular (proposta OK): obtido = regular = crédito da própria proposta, diferença `0.00` "por definição" (a classificação avalia normalmente, tipicamente MONITORAR); proposta regular INDETERMINADA segue INDETERMINADA. Comprador sem direito a crédito (Simples ou uso/consumo pessoal) ⇒ 0 nos dois lados, por regra.
 
+Extras do cenário híbrido: `valorOperacaoEquilibrio` = custoLiquidoAtual × (valorOperacaoHíbrido ÷ custoLiquidoHíbrido), calculado só
+com saídas do motor (premissa: custo líquido proporcional ao valor da operação; o arredondamento por tributo pode gerar
+diferença de centavos), rotulado como aproximação linear a confirmar informando esse preço renegociado; `INDETERMINADO` se algum
+termo for indeterminado ou zero. A comparação de regime traz `observacao` ("Diferença de crédito não é economia…") e os custos
+líquidos atual e do regime regular com o mesmo valor, lado a lado.
+
 ### 3. Projeção anual: linear
 `projeção anual = métrica da cotação × (volumeAnualEstimado ÷ valor total da operação da cotação)`, rotulada "projeção linear
 a partir desta cotação". Não considera sazonalidade, mudança de preço, mix nem alíquotas de outros anos. Só existe com volume
@@ -47,7 +53,7 @@ informado; sem ele, `null`. O volume é tratado na mesma base do valor da opera�
 
 ### 4. Classificação configurável
 Regra vem na requisição (`regraClassificacao`); o portal não embute limites. Sem regra ou sem critério preenchido:
-`classificacao: null`, "regra não configurada". Precedência: **APOIAR** (Simples, híbrido OK, ganho de crédito > 0) →
+`classificacao: null`, "regra não configurada". Precedência: **APOIAR** (Simples, híbrido simulado e OK, **Δ custo líquido < 0**: o híbrido reduz o custo líquido do comprador no preço simulado; ganho de crédito isolado nunca justifica APOIAR, pois CBS/IBS por fora do preço podem piorar o custo — ex.: Simples 950,00 em 2027, crédito 11,15 → 84,56, custo líquido 938,85 → 950,00, Δ +11,15, não apoia) →
 **NEGOCIAR** (diferença % ≥ limite, ou diferença anual projetada ≥ limite, ou criticidade listada com diferença > 0) →
 **MONITORAR** (nenhum atendido e nenhum indeterminado). Métrica indeterminada sem critério atendido ⇒ sem sugestão, com
 motivo. Critérios que dependem de entrada opcional ausente (volume, criticidade) ficam "não avaliados" e listados.

@@ -83,7 +83,9 @@ describe("POST /api/equalizar", () => {
       expect(p.comparacaoRegime).toMatchObject({ status: "OK", creditoObtido: "1.06", creditoRegimeRegular: "8.00", diferencaCredito: "6.94" });
       expect(p.simulacaoHibrida).toMatchObject({ status: "OK", ganhoCredito: "6.94", impactoFornecedor: "NAO_DETERMINAVEL" });
       expect(p.impacto.projecaoAnual).toMatchObject({ rotulo: "projeção linear a partir desta cotação", diferencaCreditoRegimeAnual: "694.00" });
-      expect(p.classificacao).toMatchObject({ sugerida: "APOIAR", substituirRequerConfirmacao: true });
+      expect(p.classificacao).toMatchObject({ sugerida: "NEGOCIAR", substituirRequerConfirmacao: true }); // mesmo preço: Δ custo líquido +1,06 não apoia
+      expect(p.simulacaoHibrida.valorOperacaoEquilibrio).toBe("88.94");
+      expect(p.comparacaoRegime.custoLiquidoRegimeRegularMesmoValor).toBe("90.00");
       expect(p.avisoSituacaoFiscal).toMatch(/situação fiscal não verificada/);
       expect(p.verificacaoFiscalComprador.rotulo).toBe("informado pelo comprador, não verificado pelo portal");
     });

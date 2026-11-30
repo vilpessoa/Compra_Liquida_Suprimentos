@@ -224,6 +224,12 @@ export interface ComparacaoRegime {
   valorOperacaoBase: string;
   /** Origem das alíquotas usadas no cálculo do regime regular. */
   origemAliquotasRegimeRegular: string;
+  /** Sempre presente: a diferença de crédito não é economia (CBS/IBS do regime regular vão por fora do preço). */
+  observacao: string;
+  /** Custo líquido da proposta como está (quando determinável). */
+  custoLiquidoAtual?: string;
+  /** Custo líquido do cálculo regular com o MESMO valor da operação (quando determinável), para comparar com o atual. */
+  custoLiquidoRegimeRegularMesmoValor?: string;
   motivo?: string;
   acao?: string;
 }
@@ -257,6 +263,12 @@ export interface SimulacaoHibrida {
   ganhoCredito: ValorOuIndeterminado;
   /** custoLiquido (híbrido) − custoLiquido (atual); negativo = o híbrido reduz o custo líquido do comprador. */
   deltaCustoLiquido: ValorOuIndeterminado;
+  /**
+   * Valor da operação (total) no híbrido que igualaria o custo líquido atual: custoLiquidoAtual × (valorOperacaoHibrido ÷
+   * custoLiquidoHibrido), só com saídas do motor. Aproximação linear; INDETERMINADO se algum termo for indeterminado ou zero.
+   */
+  valorOperacaoEquilibrio: ValorOuIndeterminado;
+  rotuloValorOperacaoEquilibrio: string;
   /** Preenchido quando o regime do comprador não toma crédito (Simples ou uso/consumo pessoal). */
   compradorSemCredito: { codigo: string; mensagem: string } | null;
   impactoFornecedor: "NAO_DETERMINAVEL";

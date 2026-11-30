@@ -6,8 +6,9 @@
  * criticidadesQueExigemNegociacao não vazia) => `classificacao: null`, motivo "regra não configurada".
  *
  * Lógica (cada critério avaliado entra em `justificativa` com valores e limites), em ordem de precedência:
- *  1. APOIAR — fornecedor do Simples com híbrido simulado (status OK) e ganho de crédito > 0: o comprador pode apoiar a
- *     migração para o regime regular do IBS/CBS. Se o híbrido foi simulado e é INDETERMINADO, APOIAR não pode ser
+ *  1. APOIAR — fornecedor do Simples com híbrido simulado (status OK) e Δ custo líquido < 0 (o híbrido REDUZ o custo líquido
+ *     do comprador no preço simulado): o comprador pode apoiar a migração. Ganho de crédito isolado NUNCA justifica APOIAR
+ *     (CBS/IBS por fora do preço podem aumentar o custo líquido mesmo com mais crédito). Se o híbrido foi simulado e é INDETERMINADO, APOIAR não pode ser
  *     descartado => sem sugestão. Híbrido não simulado: critério "não avaliado" (não bloqueia).
  *  2. NEGOCIAR — qualquer um, entre os critérios configurados:
  *       a) diferença de crédito % sobre o valor ≥ limiteDiferencaCreditoPercentual (valor com 4 casas, o mesmo exibido);
@@ -114,15 +115,18 @@ export function classificar(args: {
       criterios.push({ nome: "APOIAR", estado: "NAO_APLICAVEL", linha: "APOIAR: não se aplica (fornecedor do regime regular; o híbrido é um cenário do Simples Nacional)." });
     } else if (!proposta.simularHibrido || !hibrido) {
       criterios.push({ nome: "APOIAR", estado: "NAO_AVALIADO", linha: "APOIAR: não avaliado (cenário Simples híbrido não simulado)." });
-    } else if (hibrido.status !== "OK" || hibrido.ganhoCredito === INDETERMINADO) {
-      const m = hibrido.indeterminacoes.map((x) => x.mensagem).join(" | ") || "ganho de crédito indeterminado (cenário atual indeterminado)";
+    } else if (hibrido.status !== "OK" || hibrido.deltaCustoLiquido === INDETERMINADO) {
+      const m = hibrido.indeterminacoes.map((x) => x.mensagem).join(" | ") || "Δ custo líquido indeterminado (cenário atual indeterminado)";
       criterios.push({ nome: "APOIAR", estado: "INDETERMINADO", linha: `APOIAR: INDETERMINADO — ${m}.` });
     } else {
-      const g = new Dc(hibrido.ganhoCredito);
+      const d = new Dc(hibrido.deltaCustoLiquido);
+      const reduz = d.lt(0);
       criterios.push({
         nome: "APOIAR",
-        estado: g.gt(0) ? "ATENDIDO" : "NAO_ATENDIDO",
-        linha: `APOIAR: ganho de crédito no híbrido = R$ ${hibrido.ganhoCredito}; exige > 0 (o comprador pode apoiar a migração) — ${g.gt(0) ? "atendido" : "não atendido"}.`,
+        estado: reduz ? "ATENDIDO" : "NAO_ATENDIDO",
+        linha: reduz
+          ? `APOIAR: atendido — no preço simulado o híbrido reduz o custo líquido do comprador (Δ R$ ${hibrido.deltaCustoLiquido}; ganho de crédito R$ ${hibrido.ganhoCredito}).`
+          : `APOIAR: não atendido — no preço simulado o híbrido não reduz o custo líquido (Δ ${d.gt(0) ? "+" : ""}R$ ${hibrido.deltaCustoLiquido}; ganho de crédito R$ ${hibrido.ganhoCredito} isolado não justifica apoiar).`,
       });
     }
 

@@ -13,6 +13,10 @@ describe("regime-comparado: diferença de crédito por regime (fornecedor do Sim
       creditoObtido: "1.06", creditoRegimeRegular: "8.00", diferencaCredito: "6.94",
       diferencaPercentualSobreValor: "7.7111", valorOperacaoBase: "90.00",
     });
+    expect(c.observacao).toBe("Diferença de crédito não é economia: o fornecedor do regime regular destaca CBS/IBS por fora do preço. Compare o custo líquido.");
+    // os dois lados do custo líquido: atual (Simples, tributos embutidos) × regime regular com o mesmo valor (tributos por fora)
+    expect(c.custoLiquidoAtual).toBe("88.94");
+    expect(c.custoLiquidoRegimeRegularMesmoValor).toBe("90.00");
     expect(c.descricao).toMatch(/se este fornecedor apurasse IBS\/CBS no regime regular/);
     expect(c.origemAliquotasRegimeRegular).toContain("informada pelo usuário");
     expect(c.motivo).toBeUndefined();

@@ -968,6 +968,9 @@ components:
         diferencaCredito: { $ref: "#/components/schemas/ValorOuIndeterminado" }
         diferencaPercentualSobreValor: { $ref: "#/components/schemas/ValorOuIndeterminado" }
         valorOperacaoBase: { type: string }
+        observacao: { type: string, description: "Diferença de crédito não é economia: o fornecedor do regime regular destaca CBS/IBS por fora do preço. Compare o custo líquido." }
+        custoLiquidoAtual: { type: string, description: "Custo líquido da proposta como está (quando determinável)." }
+        custoLiquidoRegimeRegularMesmoValor: { type: string, description: "Custo líquido do cálculo regular com o mesmo valor da operação (quando determinável)." }
         origemAliquotasRegimeRegular: { type: string }
         motivo: { type: string }
         acao: { type: string }
@@ -995,6 +998,8 @@ components:
             custoLiquido: { $ref: "#/components/schemas/ValorOuIndeterminado" }
         ganhoCredito: { $ref: "#/components/schemas/ValorOuIndeterminado" }
         deltaCustoLiquido: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+        valorOperacaoEquilibrio: { $ref: "#/components/schemas/ValorOuIndeterminado", description: "custoLiquidoAtual × (valorOperacaoHíbrido ÷ custoLiquidoHíbrido), só com saídas do motor. Aproximação linear; INDETERMINADO se algum termo for indeterminado ou zero." }
+        rotuloValorOperacaoEquilibrio: { type: string }
         compradorSemCredito: { type: [object, "null"] }
         impactoFornecedor: { type: string, const: NAO_DETERMINAVEL }
         mensagemImpactoFornecedor: { type: string }

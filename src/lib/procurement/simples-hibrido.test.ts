@@ -47,6 +47,9 @@ describe("simples-hibrido: cenário por proposta do Simples", () => {
     expect(h.deltaCustoLiquido).toBe("1.06"); // 90,00 − 88,94: no mesmo preço o comprador paga CBS/IBS por fora
     expect(h.impactoFornecedor).toBe("NAO_DETERMINAVEL");
     expect(h.mensagemImpactoFornecedor).toBe(MSG_IMPACTO_FORNECEDOR);
+    // equilíbrio = 88,94 × (90,00 ÷ 90,00)
+    expect(h.valorOperacaoEquilibrio).toBe("88.94");
+    expect(h.rotuloValorOperacaoEquilibrio).toBe("aproximação linear — confirme informando esse preço renegociado (o portal recalcula com o motor oficial)");
     expect(h.compradorSemCredito).toBeNull();
     expect(h.enquadramentoOficial?.regimeApuracao.codigo).toBe("SOMENTE_RECEITA");
     expect(h.avisoSituacaoFiscal).toMatch(/situação fiscal não verificada/);
@@ -108,6 +111,21 @@ describe("simples-hibrido: cenário por proposta do Simples", () => {
     expect(h.cenarioAtual).toEqual({ creditoRecuperavel: "INDETERMINADO", custoLiquido: "INDETERMINADO" });
     expect(h.ganhoCredito).toBe("INDETERMINADO");
     expect(h.deltaCustoLiquido).toBe("INDETERMINADO");
+  });
+
+  it("equilíbrio no caso 950,00: 938,85 × (950,00 ÷ 950,00) = 938,85; informar o equilíbrio como preço renegociado zera o Δ (confirmação pelo motor)", async () => {
+    const r = await equalizar(entrada2027([simples("95", { simularHibrido: true })]), deps);
+    expect(r.propostas[0].simulacaoHibrida!.valorOperacaoEquilibrio).toBe("938.85");
+    // total 938,85 em 10 unidades => unitário 93.885 (o valor fiscal do item é arredondado em 2 casas: 938.85 ou 938.86 por HALF_EVEN)
+    const c = await equalizar(entrada2027([simples("95", { simularHibrido: true, precoRenegociadoHibrido: ["93.885"] })]), deps);
+    expect(Math.abs(Number(c.propostas[0].simulacaoHibrida!.deltaCustoLiquido))).toBeLessThanOrEqual(0.02);
+  });
+
+  it("equilíbrio INDETERMINADO quando algum termo é indeterminado (cenário atual sem efetivas) ou o híbrido é indeterminado", async () => {
+    const a = await equalizar(entrada2027([simples("9", { simularHibrido: true, aliquotasEfetivasSimples: undefined })]), deps);
+    expect(a.propostas[0].simulacaoHibrida!.valorOperacaoEquilibrio).toBe("INDETERMINADO");
+    const b = await equalizar(entrada2026([simples("9", { simularHibrido: true })]), deps);
+    expect(b.propostas[0].simulacaoHibrida!.valorOperacaoEquilibrio).toBe("INDETERMINADO");
   });
 
   it("não simulado => null; validações: só Simples, tamanho, valor, sem simulação", async () => {

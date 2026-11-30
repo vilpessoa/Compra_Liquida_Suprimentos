@@ -9,7 +9,7 @@ import { deps, entrada2027, regular, simples } from "./teste-fixtures";
 // ───────── blocos sintéticos (a função é pura; os cenários integrados estão mais abaixo) ─────────
 const cmp = (o: Partial<ComparacaoRegime> = {}): ComparacaoRegime => ({
   status: "OK", rotulo: "Diferença de crédito por regime", descricao: "", creditoObtido: "1.00", creditoRegimeRegular: "3.00",
-  diferencaCredito: "2.00", diferencaPercentualSobreValor: "2.0000", valorOperacaoBase: "100.00", origemAliquotasRegimeRegular: "teste", ...o,
+  diferencaCredito: "2.00", diferencaPercentualSobreValor: "2.0000", valorOperacaoBase: "100.00", observacao: "teste", origemAliquotasRegimeRegular: "teste", ...o,
 });
 const imp = (o: Partial<MetricasImpacto> = {}): MetricasImpacto => ({
   status: "OK", criticidade: null, creditoRecuperavelCotacao: "1.00", diferencaCreditoRegime: "2.00", volumeAnualEstimado: null,
@@ -19,7 +19,7 @@ const proj = (diferencaAnual: string | null): MetricasImpacto["projecaoAnual"] =
   rotulo: "projeção linear a partir desta cotação", creditoRecuperavelAnual: "10.00", diferencaCreditoRegimeAnual: diferencaAnual,
 });
 const hib = (o: Partial<SimulacaoHibrida> = {}): SimulacaoHibrida =>
-  ({ status: "OK", indeterminacoes: [], ganhoCredito: "1.00", ...o }) as unknown as SimulacaoHibrida;
+  ({ status: "OK", indeterminacoes: [], ganhoCredito: "1.00", deltaCustoLiquido: "-1.00", ...o }) as unknown as SimulacaoHibrida;
 const prop = (o: Partial<PropostaEqualizador> = {}): PropostaEqualizador =>
   ({ fornecedor: "S", uf: "MG", regime: "SIMPLES_NACIONAL", itens: [], ...o }) as unknown as PropostaEqualizador;
 
@@ -41,19 +41,20 @@ describe("classificacao: regra configurável", () => {
     expect(() => normalizarRegra({ limiteDiferencaCreditoPercentual: "abc" })).toThrow();
   });
 
-  it("APOIAR: Simples + híbrido OK + ganho de crédito > 0 (precede NEGOCIAR)", () => {
-    const x = run({ h: hib({ ganhoCredito: "6.94" }), p: { simularHibrido: true }, r: { limiteDiferencaCreditoPercentual: "1" } });
+  it("APOIAR: Simples + híbrido OK + Δ custo líquido < 0 (precede NEGOCIAR)", () => {
+    const x = run({ h: hib({ ganhoCredito: "6.94", deltaCustoLiquido: "-0.94" }), p: { simularHibrido: true }, r: { limiteDiferencaCreditoPercentual: "1" } });
     expect(x.classificacao!.sugerida).toBe("APOIAR");
-    expect(x.classificacao!.justificativa.join("\n")).toMatch(/APOIAR: ganho de crédito no híbrido = R\$ 6\.94.*atendido/);
+    expect(x.classificacao!.justificativa.join("\n")).toMatch(/APOIAR: atendido — no preço simulado o híbrido reduz o custo líquido do comprador \(Δ R\$ -0\.94; ganho de crédito R\$ 6\.94\)/);
     expect(x.classificacao!.justificativa.join("\n")).toMatch(/NEGOCIAR \(diferença de crédito % ≥ limite\): 2\.0000% .* ≥ 1% — atendido/);
     expect(x.classificacao!.regraAplicada).toEqual({ limiteDiferencaCreditoPercentual: "1", limiteImpactoAnual: null, criticidadesQueExigemNegociacao: [] });
     expect(x.classificacao!.substituirRequerConfirmacao).toBe(true);
   });
 
-  it("híbrido sem ganho (ganho 0) não apoia: cai nos critérios de NEGOCIAR/MONITORAR", () => {
-    const x = run({ h: hib({ ganhoCredito: "0.00" }), p: { simularHibrido: true }, r: { limiteDiferencaCreditoPercentual: "50" } });
+  it("ganho de crédito com Δ custo líquido ≥ 0 NÃO apoia (ganho isolado não justifica APOIAR)", () => {
+    const x = run({ h: hib({ ganhoCredito: "11.00", deltaCustoLiquido: "11.15" }), p: { simularHibrido: true }, r: { limiteDiferencaCreditoPercentual: "50" } });
     expect(x.classificacao!.sugerida).toBe("MONITORAR");
-    expect(x.classificacao!.justificativa[0]).toMatch(/APOIAR:.*não atendido/);
+    expect(x.classificacao!.justificativa[0]).toMatch(/APOIAR: não atendido — no preço simulado o híbrido não reduz o custo líquido \(Δ \+R\$ 11\.15/);
+    expect(run({ h: hib({ deltaCustoLiquido: "0.00" }), p: { simularHibrido: true }, r: { limiteDiferencaCreditoPercentual: "50" } }).classificacao!.sugerida).toBe("MONITORAR");
   });
 
   it("NEGOCIAR por diferença de crédito %: ≥ limite (inclusive igualdade)", () => {
@@ -107,7 +108,7 @@ describe("classificacao: regra configurável", () => {
   });
 
   it("híbrido solicitado e INDETERMINADO: APOIAR não pode ser descartado => sem sugestão", () => {
-    const x = run({ p: { simularHibrido: true }, h: hib({ status: "INDETERMINADO", ganhoCredito: "INDETERMINADO", indeterminacoes: [{ codigo: "X", mensagem: "híbrido indisponível" }] }), r: { limiteDiferencaCreditoPercentual: "1" } });
+    const x = run({ p: { simularHibrido: true }, h: hib({ status: "INDETERMINADO", ganhoCredito: "INDETERMINADO", deltaCustoLiquido: "INDETERMINADO", indeterminacoes: [{ codigo: "X", mensagem: "híbrido indisponível" }] }), r: { limiteDiferencaCreditoPercentual: "1" } });
     expect(x.classificacao!.sugerida).toBeNull();
     expect(x.classificacao!.motivoSemSugestao).toMatch(/Simples híbrido.*INDETERMINADO/);
   });
@@ -168,7 +169,9 @@ describe("classificacao: integrada ao Equalizador (2027)", () => {
       deps,
     );
     const c = r.propostas[0].classificacao!;
-    expect(c.sugerida).toBe("APOIAR");
+    // mesmo preço: Δ custo líquido +1,06 (pior) => não apoia; diferença 7,7111% ≥ 5% => NEGOCIAR
+    expect(c.sugerida).toBe("NEGOCIAR");
+    expect(c.justificativa[0]).toMatch(/APOIAR: não atendido.*Δ \+R\$ 1\.06/);
     expect(c.justificativa).toHaveLength(4);
     expect(c.justificativa[1]).toContain("7.7111%");
     expect(c.justificativa[2]).toContain("R$ 694.00");
@@ -192,5 +195,31 @@ describe("classificacao: integrada ao Equalizador (2027)", () => {
     expect(r.propostas[0].classificacao!.sugerida).toBe("NEGOCIAR");
     expect(r.propostas[0].classificacao!.decisaoComprador).toBe("SUBSTITUIR");
     expect(r.propostas[0].decisaoComprador).toMatchObject({ decisao: "SUBSTITUIR", sugeridaNoMomento: "NEGOCIAR" });
+  });
+});
+
+describe("classificacao: APOIAR depende do custo líquido (caso Simples 950,00, 2027)", () => {
+  const regra = { limiteDiferencaCreditoPercentual: "50" };
+
+  it("mesmo preço: crédito 11,15 → 84,56 mas custo líquido 938,85 → 950,00 (Δ +11,15): NÃO APOIAR", async () => {
+    const r = await equalizar(entrada2027([simples("95", { simularHibrido: true })], { regraClassificacao: regra }), deps);
+    const p = r.propostas[0];
+    expect(p.valores).toMatchObject({ valorOperacao: "950.00", custoLiquido: "938.85", creditoRecuperavel: { total: "11.15" } });
+    const h = p.simulacaoHibrida!;
+    expect(h).toMatchObject({ creditoRecuperavel: "84.56", custoLiquido: "950.00", ganhoCredito: "73.41", deltaCustoLiquido: "11.15" });
+    expect(p.classificacao!.sugerida).not.toBe("APOIAR");
+    expect(p.classificacao!.sugerida).toBe("MONITORAR");
+    expect(p.classificacao!.justificativa[0]).toMatch(/não atendido — no preço simulado o híbrido não reduz o custo líquido \(Δ \+R\$ 11\.15/);
+  });
+
+  it("preço renegociado que torna Δ < 0 => APOIAR", async () => {
+    // valor unitário 90 (total 900,00 < equilíbrio 938,85)
+    const r = await equalizar(entrada2027([simples("95", { simularHibrido: true, precoRenegociadoHibrido: ["90"] })], { regraClassificacao: regra }), deps);
+    const h = r.propostas[0].simulacaoHibrida!;
+    expect(h.valorOperacao).toBe("900.00");
+    expect(h.custoLiquido).toBe("900.00");
+    expect(h.deltaCustoLiquido).toBe("-38.85");
+    expect(r.propostas[0].classificacao!.sugerida).toBe("APOIAR");
+    expect(r.propostas[0].classificacao!.justificativa[0]).toMatch(/atendido — no preço simulado o híbrido reduz o custo líquido/);
   });
 });

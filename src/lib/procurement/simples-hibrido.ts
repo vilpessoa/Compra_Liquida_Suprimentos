@@ -44,6 +44,7 @@ import {
 
 export const ROTULO_PRECO_MESMO_VALOR = "mesmo valor da operação proposto — ajuste se o fornecedor renegociar";
 export const ROTULO_PRECO_RENEGOCIADO = "preço renegociado informado pelo comprador (valor unitário por item); itens sem preço renegociado mantêm o valor proposto";
+export const ROTULO_EQUILIBRIO = "aproximação linear — confirme informando esse preço renegociado (o portal recalcula com o motor oficial)";
 export const MSG_IMPACTO_FORNECEDOR = "Impacto no custo do fornecedor (DAS × regime regular) exige dados do fornecedor — avaliar com ele";
 
 const FONTE_SNAPSHOT =
@@ -133,6 +134,8 @@ export async function simularHibrido(args: {
     custoLiquido: null,
     cenarioAtual: atual,
     ...semGanho,
+    valorOperacaoEquilibrio: INDETERMINADO,
+    rotuloValorOperacaoEquilibrio: ROTULO_EQUILIBRIO,
     ressalvas: [],
     avisos: [],
     avisoSituacaoFiscal: null,
@@ -185,6 +188,15 @@ export async function simularHibrido(args: {
   const tributosTotal = new Dc(v.cbs).plus(v.ibsTotal).plus(v.is);
   const ganho: ValorOuIndeterminado = atualCredito === INDETERMINADO ? INDETERMINADO : moeda(new Dc(v.creditoRecuperavel.total).minus(atualCredito));
   const delta: ValorOuIndeterminado = atualCusto === INDETERMINADO ? INDETERMINADO : moeda(new Dc(v.custoLiquido).minus(atualCusto));
+  // Equilíbrio (aproximação): custoLiquidoAtual × (valorOperacaoHibrido ÷ custoLiquidoHibrido). Premissa: o custo líquido do
+  // híbrido é proporcional ao valor da operação (alíquotas constantes). Só usa saídas do motor; o arredondamento por tributo
+  // pode gerar diferença de centavos. Qualquer termo indeterminado ou zero => INDETERMINADO.
+  const vOpH = new Dc(v.valorOperacao);
+  const custoH = new Dc(v.custoLiquido);
+  const equilibrio: ValorOuIndeterminado =
+    atualCusto === INDETERMINADO || new Dc(atualCusto).lte(0) || vOpH.lte(0) || custoH.lte(0)
+      ? INDETERMINADO
+      : moeda(new Dc(atualCusto).mul(vOpH).div(custoH));
   const avisos = [...regular.avisos];
   if (sem) avisos.push(`${sem.mensagem} O cenário híbrido não gera crédito para este comprador.`);
   return {
@@ -200,6 +212,8 @@ export async function simularHibrido(args: {
     cenarioAtual: atual,
     ganhoCredito: ganho,
     deltaCustoLiquido: delta,
+    valorOperacaoEquilibrio: equilibrio,
+    rotuloValorOperacaoEquilibrio: ROTULO_EQUILIBRIO,
     ressalvas: [...regular.ressalvas],
     avisos,
     avisoSituacaoFiscal: avisoSePossuiCredito(v.creditoRecuperavel.total),
