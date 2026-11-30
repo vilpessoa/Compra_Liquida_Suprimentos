@@ -173,6 +173,37 @@
   details:not([open]) > *:not(summary) {
     display: block;
   }
+  /* Tabelas cabem na largura da folha A4: nada de rolagem horizontal (que corta colunas no papel). */
+  [data-slot="table-container"] {
+    overflow: visible !important;
+  }
+  [data-slot="table"] {
+    table-layout: fixed;
+    width: 100% !important;
+    font-size: 8.5pt;
+  }
+  [data-slot="table"] th *,
+  [data-slot="table"] td * {
+    white-space: normal !important;
+    min-width: 0 !important;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  [data-slot="table"] th,
+  [data-slot="table"] td {
+    min-width: 0 !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    padding: 3pt 4pt !important;
+  }
+  /* Cabeçalho de cartão não fica sozinho no fim da página. */
+  h2,
+  h3,
+  h4,
+  [data-slot="card-header"],
+  [data-slot="card-title"] {
+    break-after: avoid;
+  }
 }
 
 /* Tabelas que viram blocos empilhados em telas estreitas (sem rolagem horizontal da página). */
