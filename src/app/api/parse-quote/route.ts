@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { PropostaExtraida } from "@/lib/ports/quote-extractor";
+import { aplicarLimite } from "../_lib/rate-limit";
 import { AVISO_IA_INDISPONIVEL, ArquivoInvalidoError, TAMANHO_MAXIMO_BYTES, createQuoteExtractor, extrairTextoDeArquivo } from "@/lib/quote";
 
 export const runtime = "nodejs";
@@ -25,6 +26,8 @@ const erro = (status: number, mensagem: string) =>
  * Zero retenção: nada é gravado em disco nem logado (nem conteúdo, nem nome de arquivo).
  */
 export async function POST(req: Request) {
+  const limitada = aplicarLimite(req);
+  if (limitada) return limitada;
   try {
     const tipo = (req.headers.get("content-type") ?? "").toLowerCase();
     const declarado = Number(req.headers.get("content-length") ?? 0);

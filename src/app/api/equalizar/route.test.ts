@@ -74,8 +74,11 @@ describe("POST /api/equalizar", () => {
     it("200: comparação de regime, híbrido, impacto, classificação, aviso e verificação ecoada", async () => {
       const res = await post(
         e2027(
-          [simples({ simularHibrido: true, precoRenegociadoHibrido: [null], volumeAnualEstimado: "9000", criticidade: "ALTA", verificacaoFiscalComprador: { fonte: "CND (consulta manual)", data: "2027-06-01" } })],
-          { regraClassificacao: { limiteDiferencaCreditoPercentual: "5", criticidadesQueExigemNegociacao: ["ALTA"] } },
+          [
+            simples({ simularHibrido: true, precoRenegociadoHibrido: [null], volumeAnualEstimado: "9000", criticidade: "ALTA", verificacaoFiscalComprador: { fonte: "CND (consulta manual)", data: "2027-06-01" } }),
+            { fornecedor: "R", uf: "SP", regime: "REGULAR", itens: [item("8")] },
+          ],
+          { regraClassificacao: { limiteDiferencaCustoLiquidoPercentual: "5", criticidadesQueExigemNegociacao: ["ALTA"] } },
         ),
       );
       expect(res.status).toBe(200);
@@ -83,6 +86,8 @@ describe("POST /api/equalizar", () => {
       expect(p.comparacaoRegime).toMatchObject({ status: "OK", creditoObtido: "1.06", creditoRegimeRegular: "8.00", diferencaCredito: "6.94" });
       expect(p.simulacaoHibrida).toMatchObject({ status: "OK", ganhoCredito: "6.94", impactoFornecedor: "NAO_DETERMINAVEL" });
       expect(p.impacto.projecaoAnual).toMatchObject({ rotulo: "projeção linear a partir desta cotação", diferencaCreditoRegimeAnual: "694.00" });
+      // regular a 80,00 é a melhor; Simples 88,94 => +8,94 (11,175 -> 11.1750%); projeção 8,94 × 9000 ÷ 90 = 894,00
+      expect(p.impacto.diferencaCustoLiquidoVsMelhor).toMatchObject({ status: "OK", diferenca: "8.94", percentual: "11.1750", projecaoAnual: { diferencaAnual: "894.00" } });
       expect(p.classificacao).toMatchObject({ sugerida: "NEGOCIAR", substituirRequerConfirmacao: true }); // mesmo preço: Δ custo líquido +1,06 não apoia
       expect(p.simulacaoHibrida.valorOperacaoEquilibrio).toBe("88.94");
       expect(p.comparacaoRegime.custoLiquidoRegimeRegularMesmoValor).toBe("90.00");
@@ -102,6 +107,16 @@ describe("POST /api/equalizar", () => {
       expect((await post(e2027([simples({ criticidade: "MUITO" })]))).status).toBe(400);
       expect((await post(e2027([simples({ decisaoComprador: "DEMITIR" })]))).status).toBe(400);
       expect((await post(e2027([simples()], { regraClassificacao: { limiteInventado: "1" } }))).status).toBe(400);
+    });
+
+    it("422 REGRA_CAMPO_DESCONTINUADO: campo antigo limiteDiferencaCreditoPercentual (sem conversão silenciosa)", async () => {
+      const res = await post(e2027([simples()], { regraClassificacao: { limiteDiferencaCreditoPercentual: "1" } }));
+      expect(res.status).toBe(422);
+      const erro = (await res.json()).erro;
+      expect(erro).toMatchObject({ codigo: "REGRA_CAMPO_DESCONTINUADO", campo: "regraClassificacao.limiteDiferencaCreditoPercentual" });
+      expect(erro.mensagem).toMatch(/limiteDiferencaCustoLiquidoPercentual/);
+      // o campo novo é aceito
+      expect((await post(e2027([simples()], { regraClassificacao: { limiteDiferencaCustoLiquidoPercentual: "1" } }))).status).toBe(200);
     });
 
     it("422: SUBSTITUIR sem justificativa, híbrido em fornecedor regular, volume inválido", async () => {

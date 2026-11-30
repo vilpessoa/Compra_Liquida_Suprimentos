@@ -724,7 +724,8 @@ export async function equalizar(entrada: EntradaEqualizador, deps: DepsEqualizad
     propostas.push(await calcularProposta(p, i, norm, deps));
   }
   // Fase 2 (WP10): blocos de análise de fornecedores por proposta; não alteram status, valores nem ranking.
-  const analisadas = await analisarFornecedores({ entrada: norm, propostas, calcular: (p, i) => calcularProposta(p, i, norm, deps) });
+  const ranking = construirRanking(norm, propostas);
+  const analisadas = await analisarFornecedores({ entrada: norm, propostas, ranking, calcular: (p, i) => calcularProposta(p, i, norm, deps) });
   return {
     dataFatoGerador: norm.dataFatoGerador,
     compradorRegime: norm.compradorRegime,
@@ -733,6 +734,6 @@ export async function equalizar(entrada: EntradaEqualizador, deps: DepsEqualizad
     compradorMunicipioNome: mun.nome,
     finalidadeUsoConsumoPessoal: norm.finalidadeUsoConsumoPessoal,
     propostas: analisadas,
-    ranking: construirRanking(norm, propostas),
+    ranking,
   };
 }

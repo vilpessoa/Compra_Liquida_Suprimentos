@@ -46,7 +46,9 @@ const verificacaoFiscalSchema = z.object({ fonte: z.string().trim().min(1), data
 
 export const regraClassificacaoSchema = z
   .object({
-    limiteDiferencaCreditoPercentual: decimal.optional(),
+    limiteDiferencaCustoLiquidoPercentual: decimal.optional(),
+    /** Campo DESCONTINUADO: aceito apenas para a API responder 422 REGRA_CAMPO_DESCONTINUADO (nunca é convertido). */
+    limiteDiferencaCreditoPercentual: z.unknown().optional(),
     limiteImpactoAnual: decimal.optional(),
     criticidadesQueExigemNegociacao: z.array(criticidadeSchema).max(3).optional(),
   })

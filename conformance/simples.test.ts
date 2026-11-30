@@ -1,6 +1,6 @@
 /**
  * Conformidade do motor LOCAL do Simples Nacional contra o corpus "golden master" do motor oficial da RFB
- * (conformance/corpus/simples/*.json). Cada caso é executado no motor local e comparado por igualdade
+ * (conformance/corpus/simples/*.json). Cada caso é executado no motor sob teste (alvo e adapter acima) e comparado por igualdade
  * profunda ESTRITA (status HTTP + corpo JSON), com SOMENTE as normalizações documentadas em
  * conformance/README.md:
  *   1. campos `timestamp` => "<TIMESTAMP>";
@@ -16,7 +16,18 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MotorLocalNaoValidadoError } from "@/lib/engines/simples/errors";
 import { LocalSimplesEngine } from "@/lib/adapters/simples-engine/local-simples-engine";
+import { createSimplesEngine } from "@/lib/adapters/simples-engine";
 import type { SimplesEnginePort } from "@/lib/ports/simples-engine";
+
+/**
+ * Alvo da conformidade (CONFORMANCE_TARGET):
+ *  - local (padrão): LocalSimplesEngine instanciado diretamente;
+ *  - ports: createSimplesEngine() (SIMPLES_ENGINE / RTC_SIMPLES_API_URL), validando qualquer adapter (ex.: rfb-http).
+ */
+const ALVO = (process.env.CONFORMANCE_TARGET ?? "local").trim().toLowerCase();
+if (ALVO !== "local" && ALVO !== "ports") throw new Error(`CONFORMANCE_TARGET inválido: "${ALVO}" (use local ou ports).`);
+const criarMotor = (): SimplesEnginePort => (ALVO === "ports" ? createSimplesEngine() : new LocalSimplesEngine());
+let adapterId = "local-simples (instância direta)";
 
 const RAIZ = path.resolve(__dirname);
 const CORPUS = path.join(RAIZ, "corpus", "simples");
@@ -132,7 +143,8 @@ const lotes = new Map<string, Lote>(arquivos.map((f) => [f, JSON.parse(readFileS
 const resultados = new Map<string, Resultado[]>();
 
 beforeAll(async () => {
-  const motor = new LocalSimplesEngine();
+  const motor = criarMotor();
+  adapterId = (motor as { id?: string }).id ?? motor.constructor.name;
   for (const [arquivo, lote] of lotes) {
     const lista: Resultado[] = [];
     for (const caso of lote.cases) {
@@ -195,6 +207,8 @@ function gerarRelatorio(): string {
   const motor = [...lotes.values()][0]?.meta.motor;
   return [
     "# Relatório de conformidade — Simples Nacional (motor local x motor oficial RFB)",
+    "",
+    `**Alvo: \`${ALVO}\` | adapter: \`${adapterId}\`**`,
     "",
     "Gerado por `conformance/simples.test.ts` (não editar à mão). Cada caso do corpus",
     "`conformance/corpus/simples/*.json` é executado no motor local e comparado ao par `{status, response}` do",

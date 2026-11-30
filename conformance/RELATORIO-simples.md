@@ -1,5 +1,7 @@
 # Relatório de conformidade — Simples Nacional (motor local x motor oficial RFB)
 
+**Alvo: `local` | adapter: `local`**
+
 Gerado por `conformance/simples.test.ts` (não editar à mão). Cada caso do corpus
 `conformance/corpus/simples/*.json` é executado no motor local e comparado ao par `{status, response}` do
 motor oficial por igualdade profunda estrita, com as normalizações documentadas em `conformance/README.md`

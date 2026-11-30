@@ -12,7 +12,7 @@ import { calcularImpacto } from "./impacto";
 import { compararRegime } from "./regime-comparado";
 import { simularHibrido } from "./simples-hibrido";
 import { avisoSePossuiCredito, ecoarVerificacao, fundamentacaoApropriacaoCredito } from "./situacao-fiscal";
-import { ErroEntrada, type EntradaEqualizador, type PropostaEqualizador, type ResultadoProposta } from "./tipos";
+import { ErroEntrada, type EntradaEqualizador, type PropostaEqualizador, type Ranking, type ResultadoProposta } from "./tipos";
 
 /** Validações de entrada dos campos novos (todos opcionais). Falha antes de qualquer chamada a motor. */
 export function validarEntradaAnalise(entrada: EntradaEqualizador): void {
@@ -70,8 +70,10 @@ export async function analisarFornecedores(args: {
   entrada: EntradaEqualizador;
   propostas: ResultadoProposta[];
   calcular: CalcularPropostaFn;
+  /** Ranking já construído sobre as propostas (base da diferença de custo líquido vs. melhor). */
+  ranking: Ranking;
 }): Promise<ResultadoProposta[]> {
-  const { entrada, propostas, calcular } = args;
+  const { entrada, propostas, calcular, ranking } = args;
   const fundamentacao = fundamentacaoApropriacaoCredito(entrada.dataFatoGerador);
   const saida: ResultadoProposta[] = [];
 
@@ -90,8 +92,8 @@ export async function analisarFornecedores(args: {
       proposta.simularHibrido && proposta.regime === "SIMPLES_NACIONAL"
         ? await simularHibrido({ entrada, proposta, resultadoAtual: resultado, calcularRegular })
         : null;
-    const impacto = calcularImpacto({ proposta, resultado, comparacao });
-    const cls = classificar({ proposta, indice: i, comparacao, hibrido, impacto, regra: entrada.regraClassificacao });
+    const impacto = calcularImpacto({ proposta, resultado, comparacao, ranking });
+    const cls = classificar({ proposta, indice: i, hibrido, impacto, regra: entrada.regraClassificacao });
     const aviso = avisoSePossuiCredito(resultado.valores?.creditoRecuperavel.total);
     const temAviso = aviso !== null || hibrido?.avisoSituacaoFiscal != null;
 

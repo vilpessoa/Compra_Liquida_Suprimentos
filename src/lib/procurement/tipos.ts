@@ -21,9 +21,13 @@ export interface VerificacaoFiscalComprador {
 
 /** Regra de classificação configurada pelo comprador na requisição (nenhum limite é embutido no portal). */
 export interface RegraClassificacao {
-  /** Em pontos percentuais do valor da operação da cotação (ex.: "1.5" = 1,5%). */
-  limiteDiferencaCreditoPercentual?: string;
-  /** R$ por ano (diferença de crédito anual projetada). */
+  /**
+   * Em pontos percentuais do custo líquido da melhor proposta do ranking (ex.: "1.5" = 1,5%): quanto o custo líquido da
+   * proposta excede o da melhor. (Substitui `limiteDiferencaCreditoPercentual`, descontinuado: a API responde 422
+   * REGRA_CAMPO_DESCONTINUADO se ele vier.)
+   */
+  limiteDiferencaCustoLiquidoPercentual?: string;
+  /** R$ por ano (diferença de custo líquido vs. melhor proposta, projeção linear). */
   limiteImpactoAnual?: string;
   criticidadesQueExigemNegociacao?: Criticidade[];
 }
@@ -288,14 +292,32 @@ export interface EnquadramentoHibridoOficial {
   referenciaJava: string;
 }
 
+/** Diferença de custo líquido da proposta em relação à melhor do ranking (gatilho de NEGOCIAR; a melhor tem 0). */
+export interface DiferencaCustoLiquidoVsMelhor {
+  /** NAO_AVALIADO: sem ranking comparável ou proposta fora dele (ver `motivo`). */
+  status: "OK" | "NAO_AVALIADO";
+  motivo?: string;
+  /** Índice (na requisição) e nome da melhor proposta do ranking (a primeira, se houver empate). */
+  melhor: { indice: number; fornecedor: string; custoLiquido: string } | null;
+  custoLiquidoProposta: string | null;
+  /** R$: custo líquido da proposta − custo líquido da melhor (≥ 0). */
+  diferenca: string | null;
+  /** % sobre o custo líquido da melhor (4 casas). `null` com `motivoPercentual` se a base for zero. */
+  percentual: string | null;
+  motivoPercentual?: string;
+  /** Só com volume anual informado. */
+  projecaoAnual: { rotulo: "projeção linear a partir desta cotação"; diferencaAnual: ValorOuIndeterminado } | null;
+}
+
 export interface MetricasImpacto {
   status: "OK" | "INDETERMINADO";
   motivo?: string;
   criticidade: Criticidade | null;
   /** Crédito total recuperável da cotação (desta proposta). */
   creditoRecuperavelCotacao: ValorOuIndeterminado;
-  /** `null` = não se aplica (fornecedor do regime regular). */
+  /** INFORMATIVA (não é critério de classificação). `null` = não se aplica (fornecedor do regime regular). */
   diferencaCreditoRegime: ValorOuIndeterminado | null;
+  diferencaCustoLiquidoVsMelhor: DiferencaCustoLiquidoVsMelhor;
   volumeAnualEstimado: string | null;
   /** volumeAnual ÷ valor total da operação da cotação (8 casas, só exibição; a projeção usa a razão exata). */
   fatorProjecao: ValorOuIndeterminado | null;
@@ -307,7 +329,7 @@ export interface MetricasImpacto {
 }
 
 export interface RegraClassificacaoAplicada {
-  limiteDiferencaCreditoPercentual: string | null;
+  limiteDiferencaCustoLiquidoPercentual: string | null;
   limiteImpactoAnual: string | null;
   criticidadesQueExigemNegociacao: Criticidade[];
 }

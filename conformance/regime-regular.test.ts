@@ -21,6 +21,19 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getRtcRepos, processarObservabilidade, calcularRegimeGeral, MotorLocalNaoValidadoError } from "@/lib/engines/rtc";
 import type { RtcHttpResponse } from "@/lib/engines/rtc";
+import { createTaxEngine } from "@/lib/adapters/tax-engine";
+import type { TaxEnginePort } from "@/lib/ports/tax-engine";
+import type { OperacaoInput } from "@/lib/ports/rtc-dto";
+
+/**
+ * Alvo da conformidade (CONFORMANCE_TARGET):
+ *  - local (padrão): chama diretamente o motor local (src/lib/engines/rtc);
+ *  - ports: chama createTaxEngine() (TAX_ENGINE / RTC_API_URL), validando qualquer adapter (ex.: rfb-http corporativo).
+ */
+const ALVO = (process.env.CONFORMANCE_TARGET ?? "local").trim().toLowerCase();
+if (ALVO !== "local" && ALVO !== "ports") throw new Error(`CONFORMANCE_TARGET inválido: "${ALVO}" (use local ou ports).`);
+const MOTOR_PORT: TaxEnginePort | null = ALVO === "ports" ? createTaxEngine() : null;
+const ADAPTER = MOTOR_PORT ? MOTOR_PORT.id : "local-rtc (chamada direta)";
 
 const CORPUS_DIR = join(__dirname, "corpus", "regime-regular");
 const ONLY = process.env.RTC_ONLY; // trecho do nome do arquivo (depuração); relatório só é gerado sem filtro
@@ -113,6 +126,11 @@ function endpointDe(lote: Lote, c: Caso): string {
 }
 
 async function rodar(endpoint: string, req: unknown): Promise<RtcHttpResponse> {
+  if (MOTOR_PORT) {
+    return endpoint === "calculadora/observabilidade/regime-geral"
+      ? MOTOR_PORT.calcularObservabilidade(req as OperacaoInput)
+      : MOTOR_PORT.calcularRegimeGeral(req as OperacaoInput);
+  }
   const repos = await getRtcRepos();
   if (endpoint === "calculadora/observabilidade/regime-geral") return processarObservabilidade(repos, req);
   return calcularRegimeGeral(repos, req);
@@ -256,7 +274,8 @@ afterAll(() => {
   const avaliados = tot.total - tot.fora;
   const linhas: string[] = [];
   linhas.push("# Relatório de conformidade — regime regular", "");
-  linhas.push("Gerado por `conformance/regime-regular.test.ts` (não editar à mão). Motor local `src/lib/engines/rtc` x corpus golden master `conformance/corpus/regime-regular/*.json`.", "");
+  linhas.push(`**Alvo: \`${ALVO}\` | adapter: \`${ADAPTER}\`**`, "");
+  linhas.push("Gerado por `conformance/regime-regular.test.ts` (não editar à mão). Motor sob teste (alvo e adapter acima; `CONFORMANCE_TARGET=local` usa `src/lib/engines/rtc`) x corpus golden master `conformance/corpus/regime-regular/*.json`.", "");
   linhas.push(`**Total avaliado: ${avaliados} requisições — aprovadas ${tot.ok} (${pct(tot.ok, avaliados)}), reprovadas ${tot.nok}, não validadas (MotorLocalNaoValidadoError) ${tot.nv}. Fora do escopo (endpoints não portados): ${tot.fora}.**`, "");
   linhas.push("## Por arquivo do corpus", "", "| Arquivo | Requisições | Aprovadas | Reprovadas | Não validadas | Fora do escopo | Taxa (avaliadas) |", "|---|---:|---:|---:|---:|---:|---:|");
   for (const [arq, a] of [...porArquivo.entries()].sort()) {

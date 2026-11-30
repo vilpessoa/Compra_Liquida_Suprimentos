@@ -93,8 +93,12 @@ docker build -t danfse-go .
 docker run -p 8081:8080 -e SERVER_PORT=8080 danfse-go:latest   # ajuste a porta do host
 ```
 
-- O Dockerfile oficial usa `EXPOSE 8080`. Se o host também roda o motor de regime regular (padrão `8080`), mapeie outra
-  porta no host.
+- O Dockerfile oficial usa `EXPOSE 8080`. **Conflito de porta padrão:** o serviço DANFSe (Go) e o motor do regime regular
+  usam `8080` ao mesmo tempo. No DANFSe, a porta vem de `SERVER_PORT` (`.rfb/calculadora-rtc-gerador-danfse/internal/config/env.go`,
+  padrão 8080); defina, por exemplo, `SERVER_PORT=8081` e ajuste o mapeamento. No motor Java, o
+  `application-offline.yml` fixa `server.port: 8080` (Simples: `8082`); para mudá-lo use o mecanismo padrão do Spring Boot
+  (`SERVER_PORT` no ambiente ou `--server.port=...`), que **não foi exercitado neste trabalho**. Alternativa sem alterar
+  nada: mapear portas distintas no host (`-p 8081:8080`).
 - Saúde: `GET /health/live` e `GET /health/ready`.
 - Variáveis: `SERVER_PORT` (8080), `LOG_LEVEL` (`info`), `XML_MAX_SIZE_BYTES` (5 MiB; teto 32 MiB). Telemetria OTLP é
   opt-in (`OTEL_SDK_DISABLED=true` por padrão).
@@ -262,11 +266,27 @@ mesma comparação sob demanda.
   antes de enviar os logs para um agregador.
 - **Não há biblioteca de log estruturado nem de APM** nas dependências do portal (`package.json`).
 
-### 6.6 Autenticação e autorização
-- **Não há autenticação nas rotas `/api`** (`docs/API_MAP.md` §6.10). Coloque o portal atrás de SSO ou de um proxy
-  reverso que autentique o usuário.
-- Sem controle de taxa (rate limit) no código. Se a rota de IA for exposta, limite por usuário no proxy, porque cada
-  chamada tem custo.
+### 6.6 Autenticação, autorização e limite de taxa
+Proteção mínima **opt-in** (não altera a demonstração quando as variáveis não estão definidas):
+
+- `PORTAL_ACCESS_TOKEN`: se definido, o `middleware.ts` exige em `/api/*` o cabeçalho `Authorization: Bearer <token>` ou o
+  cookie httpOnly `cl_acesso`; as páginas redirecionam para `/acesso`. A tela `/acesso` valida o token em
+  `POST /api/acesso` e grava o cookie (httpOnly, `SameSite=Lax`, `Secure` em produção, 8 h; `DELETE /api/acesso` sai).
+  O cookie guarda `HMAC-SHA256(token, "cl-acesso-v1")`, nunca o token em claro. A comparação é em tempo constante. O token
+  não é registrado em log. Respostas negadas: 401 `{ erro: { codigo: "ACESSO_NEGADO" } }`.
+- `RATE_LIMIT_PER_MIN`: limite por IP (primeiro valor de `x-forwarded-for`, ou "desconhecido") em `/api/parse-quote` e
+  `/api/consultar-nfe`, com resposta 429 `LIMITE_EXCEDIDO` e `Retry-After`. Janela fixa de 60 s **em memória**: na Vercel
+  (serverless) cada instância tem o seu contador, então o limite é aproximado e por instância. O IP só é confiável atrás de
+  um proxy que defina `x-forwarded-for`.
+
+**O que essa proteção cobre:** impede uso anônimo casual das rotas e das páginas com um segredo compartilhado, e reduz o
+abuso da rota de IA (custo por chamada).
+
+**O que NÃO cobre:** identidade individual (um único token para todos, sem usuários, papéis ou trilha de auditoria por
+pessoa); revogação por usuário (só trocando o token, o que invalida os cookies); proteção contra força bruta em
+`/api/acesso` (sem limite próprio); limite de taxa global entre instâncias; as rotas `/wasm` e `/xsd`, `/_next` e o favicon
+(isentos por serem estáticos); TLS e cabeçalhos de segurança (responsabilidade do proxy). **Para produção corporativa,
+coloque o portal atrás de SSO ou de um proxy reverso que autentique o usuário** e aplique rate limit/WAF globais.
 
 ### 6.7 Segredos
 - `LLM_API_KEY` e `NFE_API_KEY` são **somente de servidor**. Não use `NEXT_PUBLIC_`.
@@ -288,6 +308,20 @@ mesma comparação sob demanda.
 ### 6.9 Cabeçalhos e cache
 As rotas enviam `Cache-Control: no-store`. A rota `/wasm/*` tem cache `immutable` de um ano (`next.config.ts`), porque o
 nome do arquivo não muda sem recompilação.
+
+### 6.10 Validar um motor corporativo pelo corpus
+Os testes do corpus aceitam `CONFORMANCE_TARGET=local` (padrão: motores locais) ou `ports` (usa `createTaxEngine()` e
+`createSimplesEngine()`, respeitando `TAX_ENGINE`/`RTC_API_URL` e `SIMPLES_ENGINE`/`RTC_SIMPLES_API_URL`):
+
+```bash
+TAX_ENGINE=rfb-http RTC_API_URL=http://rtc.interno:8080/api \
+SIMPLES_ENGINE=rfb-http RTC_SIMPLES_API_URL=http://simples.interno:8082/api \
+CONFORMANCE_TARGET=ports npx vitest run conformance
+```
+
+Os relatórios `conformance/RELATORIO-*.md` indicam o alvo e o adapter usados. Com adapters locais o resultado deve seguir em
+100%. Rode só contra um ambiente de teste (são milhares de requisições) e restaure os relatórios com `git checkout` se não
+quiser versioná-los.
 
 ---
 
@@ -312,7 +346,8 @@ nome do arquivo não muda sem recompilação.
 2. **Configuração inválida derruba todas as rotas** (500 `ERRO_INTERNO` em vez de 503). Ver `docs/API_MAP.md` §6.1.
 3. ~~Formato de erro diferente em `/api/parse-quote`~~ — resolvido (formato padrão).
 4. ~~Caminho e cabeçalho do provedor de NF-e fixos~~ — resolvido (`NFE_API_PATH`, `NFE_API_AUTH_HEADER`, `NFE_API_AUTH_PREFIX`, `NFE_API_TIMEOUT_MS`).
-5. **Testes de conformidade ligados aos motores locais**, não aos ports. Ver `docs/API_MAP.md` §5.8.
+5. ~~Testes de conformidade ligados aos motores locais~~ — resolvido: `CONFORMANCE_TARGET=ports` roda o corpus contra os
+   ports (§6.10).
 6. **DANFSe `rfb-http` sem `stc`** no adapter HTTP, e sem consumidor (a tela usa o padrão `rfb-wasm`). Ver `docs/API_MAP.md` §6.5.
 7. **`REFERENCE_DATA=rfb-http` é stub**, mas a variável é aceita pela configuração. Ver §6.3 do `API_MAP`.
 
@@ -328,8 +363,8 @@ nome do arquivo não muda sem recompilação.
 - [ ] `VERSAO_OFFLINE_URL` e `VERSAO_URL` apontando para endereço interno, ou saída bloqueada (§6.3).
 - [ ] Saída para internet bloqueada no firewall, exceto os destinos aprovados (LLM, NF-e, se houver).
 - [ ] Decisão sobre IA registrada (§4), com ID do modelo confirmado e retenção definida em contrato.
-- [ ] Autenticação (SSO ou proxy) à frente do portal (§6.6).
-- [ ] Rate limit na rota de IA, se exposta.
+- [ ] Autenticação (SSO ou proxy) à frente do portal (§6.6); `PORTAL_ACCESS_TOKEN` só como proteção mínima.
+- [ ] Rate limit na rota de IA, se exposta (`RATE_LIMIT_PER_MIN` é por instância; preferir o proxy).
 - [ ] CORS do DANFSe restrito, se o serviço for usado (§6.4).
 - [ ] `LLM_API_KEY` / `NFE_API_KEY` fora do bundle (§6.7).
 - [ ] `sessionStorage` do equalizador aceito pela área de segurança, ou desativado (§6.2).
@@ -362,3 +397,8 @@ nome do arquivo não muda sem recompilação.
    negativa/positiva com efeitos de negativa) e de **consulta de opção/situação no Simples Nacional por CNPJ**, e então
    criar o port `FornecedorSituacaoFiscalPort` em `src/lib/ports/` com adapters em `src/lib/adapters/` (padrão ADR-001) e
    a variável de ambiente correspondente. Sem provedor aprovado, nada é consultado nem presumido (ADR-006).
+9. **Citação legal da regra "comprador do Simples sem crédito":** o Equalizador trata o comprador optante pelo Simples como
+   sem direito a crédito de IBS/CBS, mas a base legal (artigo/lei complementar) ainda **aguarda validação tributária**. Nenhum
+   artigo é citado até a confirmação.
+10. **Consulta de CND e da situação no Simples Nacional por CNPJ:** aguarda a definição do provedor (ver item 8). Nada é
+    consultado automaticamente.

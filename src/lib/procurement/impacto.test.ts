@@ -58,7 +58,7 @@ describe("impacto: métricas e projeção linear", () => {
       itens: [{ valorOperacao: "0.00" }],
     } as unknown as ResultadoProposta;
     const comparacao = { diferencaCredito: "0.00" } as unknown as ComparacaoRegime;
-    const i = calcularImpacto({ proposta, resultado, comparacao });
+    const i = calcularImpacto({ proposta, resultado, comparacao, ranking: { disponivel: false, codigo: "X", motivo: "teste" } });
     expect(i.fatorProjecao).toBe("INDETERMINADO");
     expect(i.projecaoAnual).toMatchObject({ creditoRecuperavelAnual: "INDETERMINADO", diferencaCreditoRegimeAnual: "INDETERMINADO" });
     expect(i.motivo).toMatch(/igual a zero/);
@@ -67,5 +67,38 @@ describe("impacto: métricas e projeção linear", () => {
   it("volume inválido (zero/negativo) => 422 VOLUME_ANUAL_INVALIDO", async () => {
     await expect(equalizar(entrada2027([simples("9", { volumeAnualEstimado: "0" })]), deps)).rejects.toMatchObject({ codigo: "VOLUME_ANUAL_INVALIDO" });
     await expect(equalizar(entrada2027([simples("9", { volumeAnualEstimado: "-5" })]), deps)).rejects.toMatchObject({ codigo: "VOLUME_ANUAL_INVALIDO" });
+  });
+});
+
+describe("impacto: diferença de custo líquido vs. melhor proposta", () => {
+  it("Simples 90,00 (custo líquido 88,94) × regular 100,00 (100,00): melhor tem 0; a outra +11,06 (12,4353%) e projeção linear", async () => {
+    const r = await equalizar(entrada2027([simples("9", { volumeAnualEstimado: "9000" }), regular("A", "10", { volumeAnualEstimado: "1000" })]), deps);
+    expect(r.propostas[0].impacto!.diferencaCustoLiquidoVsMelhor).toEqual({
+      status: "OK", melhor: { indice: 0, fornecedor: "S", custoLiquido: "88.94" }, custoLiquidoProposta: "88.94", diferenca: "0.00", percentual: "0.0000",
+      projecaoAnual: { rotulo: "projeção linear a partir desta cotação", diferencaAnual: "0.00" },
+    });
+    // 11,06 × 1000 ÷ 100,00 = 110,60
+    expect(r.propostas[1].impacto!.diferencaCustoLiquidoVsMelhor).toEqual({
+      status: "OK", melhor: { indice: 0, fornecedor: "S", custoLiquido: "88.94" }, custoLiquidoProposta: "100.00", diferenca: "11.06", percentual: "12.4353",
+      projecaoAnual: { rotulo: ROTULO_PROJECAO_LINEAR, diferencaAnual: "110.60" },
+    });
+  });
+
+  it("sem volume: sem projeção; a diferença de crédito por regime segue informada", async () => {
+    const r = await equalizar(entrada2027([simples("9"), regular("A", "10")]), deps);
+    expect(r.propostas[1].impacto!.diferencaCustoLiquidoVsMelhor.projecaoAnual).toBeNull();
+    expect(r.propostas[0].impacto!.diferencaCreditoRegime).toBe("6.94");
+  });
+
+  it("sem ranking comparável: não avaliado com o motivo do ranking", async () => {
+    const r = await equalizar(entrada2027([simples("9")]), deps);
+    expect(r.propostas[0].impacto!.diferencaCustoLiquidoVsMelhor).toMatchObject({
+      status: "NAO_AVALIADO", melhor: null, diferenca: null, percentual: null, projecaoAnual: null, motivo: expect.stringContaining("Sem ranking comparável: Apenas uma proposta"),
+    });
+  });
+
+  it("proposta fora do ranking (indeterminada, 2026): não avaliado", async () => {
+    const r = await equalizar(entrada2026([simples("9"), regular("A", "10")]), deps);
+    expect(r.propostas[0].impacto!.diferencaCustoLiquidoVsMelhor.status).toBe("NAO_AVALIADO");
   });
 });

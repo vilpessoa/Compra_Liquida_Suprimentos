@@ -1,6 +1,8 @@
 # Relatório de conformidade — regime regular
 
-Gerado por `conformance/regime-regular.test.ts` (não editar à mão). Motor local `src/lib/engines/rtc` x corpus golden master `conformance/corpus/regime-regular/*.json`.
+**Alvo: `local` | adapter: `local-rtc (chamada direta)`**
+
+Gerado por `conformance/regime-regular.test.ts` (não editar à mão). Motor sob teste (alvo e adapter acima; `CONFORMANCE_TARGET=local` usa `src/lib/engines/rtc`) x corpus golden master `conformance/corpus/regime-regular/*.json`.
 
 **Total avaliado: 698 requisições — aprovadas 698 (100.00%), reprovadas 0, não validadas (MotorLocalNaoValidadoError) 0. Fora do escopo (endpoints não portados): 13.**
 

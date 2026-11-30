@@ -1,25 +1,27 @@
 /**
- * Classificação sugerida (item 05 do plano): NEGOCIAR / APOIAR / MONITORAR, por regra CONFIGURÁVEL vinda na requisição.
- * O portal não embute limite algum.
+ * Classificação sugerida (item 05 do plano; Fase 3, decisão 1): NEGOCIAR / APOIAR / MONITORAR, por regra CONFIGURÁVEL vinda
+ * na requisição. O portal não embute limite algum.
  *
- * Regra ausente, ou sem nenhum critério preenchido (limiteDiferencaCreditoPercentual, limiteImpactoAnual,
+ * Regra ausente, ou sem nenhum critério preenchido (limiteDiferencaCustoLiquidoPercentual, limiteImpactoAnual,
  * criticidadesQueExigemNegociacao não vazia) => `classificacao: null`, motivo "regra não configurada".
+ * O campo antigo `limiteDiferencaCreditoPercentual` é DESCONTINUADO: 422 REGRA_CAMPO_DESCONTINUADO (nunca convertido).
+ *
+ * Base do gatilho de NEGOCIAR é o CUSTO LÍQUIDO, não a diferença de crédito por regime (crédito não é economia: um
+ * fornecedor do Simples com custo líquido menor que o regular não é "caro"). Métrica: `impacto.diferencaCustoLiquidoVsMelhor`
+ * = custo líquido da proposta − custo líquido da melhor do ranking (a melhor tem 0); só existe com ranking comparável e a
+ * proposta nele. A diferença de crédito por regime segue no resultado como INFORMATIVA e NÃO é critério.
  *
  * Lógica (cada critério avaliado entra em `justificativa` com valores e limites), em ordem de precedência:
  *  1. APOIAR — fornecedor do Simples com híbrido simulado (status OK) e Δ custo líquido < 0 (o híbrido REDUZ o custo líquido
- *     do comprador no preço simulado): o comprador pode apoiar a migração. Ganho de crédito isolado NUNCA justifica APOIAR
- *     (CBS/IBS por fora do preço podem aumentar o custo líquido mesmo com mais crédito). Se o híbrido foi simulado e é INDETERMINADO, APOIAR não pode ser
- *     descartado => sem sugestão. Híbrido não simulado: critério "não avaliado" (não bloqueia).
+ *     do comprador no preço simulado). Ganho de crédito isolado NUNCA justifica APOIAR. Híbrido simulado e INDETERMINADO =>
+ *     APOIAR não pode ser descartado => sem sugestão. Híbrido não simulado: critério "não avaliado" (não bloqueia).
  *  2. NEGOCIAR — qualquer um, entre os critérios configurados:
- *       a) diferença de crédito % sobre o valor ≥ limiteDiferencaCreditoPercentual (valor com 4 casas, o mesmo exibido);
- *       b) diferença de crédito ANUAL projetada (linear; exige volumeAnualEstimado) ≥ limiteImpactoAnual;
- *       c) criticidade informada está em criticidadesQueExigemNegociacao E diferença de crédito > 0.
- *     Um critério atendido (valor determinado) basta, mesmo que outro seja indeterminado.
- *  3. MONITORAR — nenhum critério atendido, nenhum INDETERMINADO e ao menos um critério pôde ser avaliado (critérios sem
- *     entrada opcional — volume/criticidade — ficam "não avaliados" e são listados).
- *  Métrica base INDETERMINADA (e nenhum critério atendido) => sem sugestão, com motivo. Fornecedor do regime regular:
- *  a diferença de crédito por regime não se aplica => os critérios a-c não se aplicam; sem critério avaliável => sem
- *  sugestão (o portal não presume "monitorar" sem métrica).
+ *       a) diferença de custo líquido % vs. melhor ≥ limiteDiferencaCustoLiquidoPercentual (valor com 4 casas, o exibido);
+ *       b) diferença de custo líquido ANUAL projetada (linear; exige volumeAnualEstimado) ≥ limiteImpactoAnual;
+ *       c) criticidade informada está em criticidadesQueExigemNegociacao E diferença de custo líquido > 0.
+ *  3. MONITORAR — nenhum critério atendido e ao menos um critério pôde ser avaliado.
+ *  Critério não avaliável (sem ranking comparável, sem volume, sem criticidade) => linha "não avaliado: <motivo>"; se nenhum
+ *  critério foi avaliado => sem sugestão com motivo (o portal não presume "monitorar").
  *  Limite 0 é satisfeito por diferença 0 (comparação literal ≥); prefira limites positivos.
  *
  * SUBSTITUIR nunca é sugerido (julgamento "sem alternativa viável", não cálculo): `substituirRequerConfirmacao: true`.
@@ -32,7 +34,6 @@ import {
   INDETERMINADO,
   type Classificacao,
   type ClasseSugerida,
-  type ComparacaoRegime,
   type Criticidade,
   type DecisaoComprador,
   type MetricasImpacto,
@@ -45,7 +46,15 @@ import {
 export const MOTIVO_REGRA_NAO_CONFIGURADA = "regra não configurada";
 export const MIN_JUSTIFICATIVA = 5;
 
+export const MENSAGEM_CAMPO_DESCONTINUADO =
+  "O campo regraClassificacao.limiteDiferencaCreditoPercentual foi descontinuado: diferença de crédito não é economia. " +
+  "Use regraClassificacao.limiteDiferencaCustoLiquidoPercentual (quanto o custo líquido da proposta excede o da melhor proposta do ranking, em %). " +
+  "O valor não é convertido automaticamente: reavalie o limite para a nova base.";
+
 export function normalizarRegra(regra: RegraClassificacao | undefined): { aplicada: RegraClassificacaoAplicada; configurada: boolean } {
+  if (regra && Object.prototype.hasOwnProperty.call(regra, "limiteDiferencaCreditoPercentual")) {
+    throw new ErroEntrada("REGRA_CAMPO_DESCONTINUADO", MENSAGEM_CAMPO_DESCONTINUADO, "regraClassificacao.limiteDiferencaCreditoPercentual");
+  }
   const limite = (v: string | undefined, campo: string): string | null => {
     if (v === undefined) return null;
     const d = paraDecimal(String(v));
@@ -55,12 +64,12 @@ export function normalizarRegra(regra: RegraClassificacao | undefined): { aplica
     return d.toFixed();
   };
   const aplicada: RegraClassificacaoAplicada = {
-    limiteDiferencaCreditoPercentual: limite(regra?.limiteDiferencaCreditoPercentual, "limiteDiferencaCreditoPercentual"),
+    limiteDiferencaCustoLiquidoPercentual: limite(regra?.limiteDiferencaCustoLiquidoPercentual, "limiteDiferencaCustoLiquidoPercentual"),
     limiteImpactoAnual: limite(regra?.limiteImpactoAnual, "limiteImpactoAnual"),
     criticidadesQueExigemNegociacao: [...new Set(regra?.criticidadesQueExigemNegociacao ?? [])],
   };
   const configurada =
-    aplicada.limiteDiferencaCreditoPercentual !== null || aplicada.limiteImpactoAnual !== null || aplicada.criticidadesQueExigemNegociacao.length > 0;
+    aplicada.limiteDiferencaCustoLiquidoPercentual !== null || aplicada.limiteImpactoAnual !== null || aplicada.criticidadesQueExigemNegociacao.length > 0;
   return { aplicada, configurada };
 }
 
@@ -93,12 +102,11 @@ export interface ResultadoClassificacao {
 export function classificar(args: {
   proposta: PropostaEqualizador;
   indice: number;
-  comparacao: ComparacaoRegime | null;
   hibrido: SimulacaoHibrida | null;
   impacto: MetricasImpacto;
   regra: RegraClassificacao | undefined;
 }): ResultadoClassificacao {
-  const { proposta, indice, comparacao, hibrido, impacto } = args;
+  const { proposta, indice, hibrido, impacto } = args;
   const { aplicada, configurada } = normalizarRegra(args.regra);
   validarJustificativa(proposta.decisaoComprador, proposta.justificativaDecisao, indice);
 
@@ -130,44 +138,46 @@ export function classificar(args: {
       });
     }
 
-    // 2a. diferença de crédito %
-    if (aplicada.limiteDiferencaCreditoPercentual !== null) {
-      const lim = aplicada.limiteDiferencaCreditoPercentual;
-      if (!comparacao) {
-        criterios.push({ nome: "NEGOCIAR", estado: "NAO_APLICAVEL", linha: `NEGOCIAR (diferença de crédito % ≥ ${pct(lim)}): não se aplica (fornecedor do regime regular).` });
-      } else if (comparacao.diferencaPercentualSobreValor === INDETERMINADO) {
-        criterios.push({
-          nome: "NEGOCIAR",
-          estado: "INDETERMINADO",
-          linha: `NEGOCIAR (diferença de crédito % ≥ ${pct(lim)}): INDETERMINADO — ${comparacao.motivo ?? "diferença de crédito por regime não determinável"}.`,
-        });
+    const dcl = impacto.diferencaCustoLiquidoVsMelhor;
+    const naoAvaliadoMetrica = (rot: string, motivo: string): Criterio => ({ nome: "NEGOCIAR", estado: "NAO_AVALIADO", linha: `${rot}: não avaliado: ${motivo}` });
+    const metricaOk = dcl.status === "OK";
+    const motivoMetrica = dcl.motivo ?? "diferença de custo líquido vs. melhor proposta indisponível";
+
+    // 2a. diferença de custo líquido % vs. melhor
+    if (aplicada.limiteDiferencaCustoLiquidoPercentual !== null) {
+      const lim = aplicada.limiteDiferencaCustoLiquidoPercentual;
+      const rot = `NEGOCIAR (diferença de custo líquido vs. melhor proposta % ≥ ${pct(lim)})`;
+      if (!metricaOk) {
+        criterios.push(naoAvaliadoMetrica(rot, motivoMetrica));
+      } else if (dcl.percentual === null) {
+        criterios.push(naoAvaliadoMetrica(rot, dcl.motivoPercentual ?? "percentual não determinável"));
       } else {
-        const ok = new Dc(comparacao.diferencaPercentualSobreValor).gte(lim);
+        const ok = new Dc(dcl.percentual).gte(lim);
         criterios.push({
           nome: "NEGOCIAR",
           estado: ok ? "ATENDIDO" : "NAO_ATENDIDO",
-          linha: `NEGOCIAR (diferença de crédito % ≥ limite): ${pct(comparacao.diferencaPercentualSobreValor)} do valor da operação ${ok ? "≥" : "<"} ${pct(lim)} — ${ok ? "atendido" : "não atendido"}.`,
+          linha: `${rot}: ${pct(dcl.percentual)} (R$ ${dcl.diferenca} sobre o custo líquido da melhor, R$ ${dcl.melhor!.custoLiquido}) ${ok ? "≥" : "<"} ${pct(lim)} — ${ok ? "atendido" : "não atendido"}.`,
         });
       }
     }
 
-    // 2b. impacto anual
+    // 2b. impacto anual (diferença de custo líquido projetada)
     if (aplicada.limiteImpactoAnual !== null) {
       const lim = aplicada.limiteImpactoAnual;
-      const rot = `NEGOCIAR (diferença de crédito anual projetada ≥ R$ ${moeda(new Dc(lim))})`;
-      if (!comparacao) {
-        criterios.push({ nome: "NEGOCIAR", estado: "NAO_APLICAVEL", linha: `${rot}: não se aplica (fornecedor do regime regular).` });
-      } else if (!impacto.projecaoAnual) {
-        criterios.push({ nome: "NEGOCIAR", estado: "NAO_AVALIADO", linha: `${rot}: não avaliado (volume anual estimado não informado).` });
-      } else if (impacto.projecaoAnual.diferencaCreditoRegimeAnual === INDETERMINADO || impacto.projecaoAnual.diferencaCreditoRegimeAnual === null) {
-        criterios.push({ nome: "NEGOCIAR", estado: "INDETERMINADO", linha: `${rot}: INDETERMINADO — ${impacto.motivo ?? comparacao.motivo ?? "projeção não determinável"}.` });
+      const rot = `NEGOCIAR (diferença de custo líquido anual projetada ≥ R$ ${moeda(new Dc(lim))})`;
+      if (proposta.volumeAnualEstimado === undefined) {
+        criterios.push(naoAvaliadoMetrica(rot, "volume anual estimado não informado."));
+      } else if (!metricaOk) {
+        criterios.push(naoAvaliadoMetrica(rot, motivoMetrica));
+      } else if (!dcl.projecaoAnual || dcl.projecaoAnual.diferencaAnual === INDETERMINADO) {
+        criterios.push(naoAvaliadoMetrica(rot, impacto.motivo ?? "valor da operação da cotação igual a zero: não há base para a projeção linear."));
       } else {
-        const v = impacto.projecaoAnual.diferencaCreditoRegimeAnual;
+        const v = dcl.projecaoAnual.diferencaAnual;
         const ok = new Dc(v).gte(lim);
         criterios.push({
           nome: "NEGOCIAR",
           estado: ok ? "ATENDIDO" : "NAO_ATENDIDO",
-          linha: `NEGOCIAR (diferença de crédito anual projetada ≥ limite): R$ ${v} ${ok ? "≥" : "<"} R$ ${lim} (${impacto.projecaoAnual.rotulo}) — ${ok ? "atendido" : "não atendido"}.`,
+          linha: `${rot}: R$ ${v} ${ok ? "≥" : "<"} R$ ${lim} (${dcl.projecaoAnual.rotulo}) — ${ok ? "atendido" : "não atendido"}.`,
         });
       }
     }
@@ -175,22 +185,20 @@ export function classificar(args: {
     // 2c. criticidade
     if (aplicada.criticidadesQueExigemNegociacao.length > 0) {
       const lista = aplicada.criticidadesQueExigemNegociacao.join("/");
-      const rot = `NEGOCIAR (criticidade em {${lista}} e diferença de crédito > 0)`;
+      const rot = `NEGOCIAR (criticidade em {${lista}} e diferença de custo líquido > 0)`;
       const crit: Criticidade | null = proposta.criticidade ?? null;
       if (!crit) {
-        criterios.push({ nome: "NEGOCIAR", estado: "NAO_AVALIADO", linha: `${rot}: não avaliado (criticidade não informada).` });
+        criterios.push(naoAvaliadoMetrica(rot, "criticidade não informada."));
       } else if (!aplicada.criticidadesQueExigemNegociacao.includes(crit)) {
         criterios.push({ nome: "NEGOCIAR", estado: "NAO_ATENDIDO", linha: `${rot}: criticidade ${crit} não está na lista — não atendido.` });
-      } else if (!comparacao) {
-        criterios.push({ nome: "NEGOCIAR", estado: "NAO_APLICAVEL", linha: `${rot}: criticidade ${crit} está na lista, mas a diferença de crédito por regime não se aplica (fornecedor do regime regular).` });
-      } else if (comparacao.diferencaCredito === INDETERMINADO) {
-        criterios.push({ nome: "NEGOCIAR", estado: "INDETERMINADO", linha: `${rot}: criticidade ${crit} está na lista; diferença de crédito INDETERMINADA — ${comparacao.motivo ?? "não determinável"}.` });
+      } else if (!metricaOk) {
+        criterios.push(naoAvaliadoMetrica(rot, `criticidade ${crit} está na lista, mas ${motivoMetrica}`));
       } else {
-        const ok = new Dc(comparacao.diferencaCredito).gt(0);
+        const ok = new Dc(dcl.diferenca!).gt(0);
         criterios.push({
           nome: "NEGOCIAR",
           estado: ok ? "ATENDIDO" : "NAO_ATENDIDO",
-          linha: `${rot}: criticidade ${crit} está na lista; diferença de crédito = R$ ${comparacao.diferencaCredito} — ${ok ? "atendido" : "não atendido"}.`,
+          linha: `${rot}: criticidade ${crit} está na lista; diferença de custo líquido vs. melhor = R$ ${dcl.diferenca} — ${ok ? "atendido" : "não atendido"}.`,
         });
       }
     }
@@ -199,7 +207,6 @@ export function classificar(args: {
     const apoiar = criterios.find((c) => c.nome === "APOIAR")!;
     const negociar = criterios.filter((c) => c.nome === "NEGOCIAR");
     const avaliados = criterios.filter((c) => c.estado === "ATENDIDO" || c.estado === "NAO_ATENDIDO");
-    const indeterminados = criterios.filter((c) => c.estado === "INDETERMINADO");
 
     if (apoiar.estado === "ATENDIDO") {
       sugerida = "APOIAR";
@@ -207,8 +214,6 @@ export function classificar(args: {
       motivoSemSugestao = "O cenário Simples híbrido foi solicitado mas é INDETERMINADO: não se pode descartar APOIAR. Sem sugestão.";
     } else if (negociar.some((c) => c.estado === "ATENDIDO")) {
       sugerida = "NEGOCIAR";
-    } else if (indeterminados.length > 0) {
-      motivoSemSugestao = "Há critério com métrica INDETERMINADA (ver justificativa) e nenhum critério atendido: sem sugestão.";
     } else if (avaliados.length > 0) {
       sugerida = "MONITORAR";
     } else {

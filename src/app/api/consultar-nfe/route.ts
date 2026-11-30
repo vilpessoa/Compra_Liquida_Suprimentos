@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { getAdapters } from "@/lib/adapters/registry";
 import { analisarChaveAcesso } from "@/lib/nfe/chave-acesso";
+import { aplicarLimite } from "../_lib/rate-limit";
 import { erro, json, lerJson, tratarExcecao, validar } from "../_lib/http";
 
 export const runtime = "nodejs";
@@ -16,6 +17,8 @@ const corpoSchema = z.object({ chave: z.string().min(1) }).strict();
  * { configurado: true, status: "INDETERMINADO", codigo, mensagem, acao }.
  */
 export async function POST(req: Request) {
+  const limitada = aplicarLimite(req);
+  if (limitada) return limitada;
   try {
     const corpo = await lerJson(req, 16 * 1024);
     if (!corpo.ok) return corpo.resposta;

@@ -70,7 +70,7 @@ describe("retrocompatibilidade e ranking", () => {
     const a = await equalizar(entrada2027(base), deps);
     const b = await equalizar(
       entrada2027([regular("A", "10", { volumeAnualEstimado: "1000", criticidade: "ALTA" }), simples("9", { simularHibrido: true, volumeAnualEstimado: "1000" })], {
-        regraClassificacao: { limiteDiferencaCreditoPercentual: "1" },
+        regraClassificacao: { limiteDiferencaCustoLiquidoPercentual: "1" },
       }),
       deps,
     );
