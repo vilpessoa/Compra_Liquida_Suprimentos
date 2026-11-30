@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Printer } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { dataBr, dataHoraBr, mascaraCnpj, numero, percentual } from "@/components/shared/format";
+import { dataBr, dataHoraBr, mascaraCnpj, moeda, numero, percentual } from "@/components/shared/format";
 import { lerSessao } from "@/components/shared/session";
 import { Painel } from "@/components/shared/tone";
 import { cn } from "@/lib/utils";
+import { AnaliseFornecedor, RegraEnviada } from "./analise-fornecedor";
+import { ROTULO_CRITICIDADE } from "./analise-form";
 import { CHAVE_SESSAO, type SessaoEqualizador } from "./estado";
 import { citacaoInformada, DetalheItens, rotuloRegime, RankingCard, ResumoCompra, StatusProposta, TabelaComparativa } from "./resultado";
 
@@ -102,6 +104,13 @@ export function ParecerCotacao() {
               <p className="text-xs text-muted-foreground">
                 {p.cnpj ? `CNPJ ${mascaraCnpj(p.cnpj)} · ` : ""}UF {p.uf} · {rotuloRegime(p.regime)} · {p.itens.length} item(ns)
               </p>
+              {p.volumeAnualEstimado || p.criticidade || p.simularHibrido ? (
+                <p className="text-xs">
+                  {p.volumeAnualEstimado ? `Volume anual estimado: ${moeda(p.volumeAnualEstimado)} (base: valor da operação, sem CBS/IBS). ` : ""}
+                  {p.criticidade ? `Criticidade: ${ROTULO_CRITICIDADE[p.criticidade]}. ` : ""}
+                  {p.simularHibrido ? "Simulação de Simples híbrido solicitada." : ""}
+                </p>
+              ) : null}
               {p.aliquotasEfetivasSimples ? (
                 <p className="text-xs">
                   Alíquotas efetivas declaradas pelo fornecedor: CBS {percentual(p.aliquotasEfetivasSimples.cbs)} · IBS {percentual(p.aliquotasEfetivasSimples.ibs)} — referência:{" "}
@@ -129,7 +138,20 @@ export function ParecerCotacao() {
         </div>
       </Secao>
 
-      <Secao titulo="6. Detalhe por item">
+      <Secao titulo="6. Análise de fornecedores">
+        <div className="space-y-1 rounded-md border border-border p-2 avoid-break" data-testid="parecer-regra">
+          <h3 className="text-sm font-semibold">Regra de classificação aplicada (política de compras)</h3>
+          <RegraEnviada regra={entrada.regraClassificacao} />
+          <p className="text-[11px] text-muted-foreground">Substituir nunca é sugerido automaticamente: só consta como decisão do comprador, com justificativa.</p>
+        </div>
+        <div className="space-y-3" data-testid="parecer-analise">
+          {resposta.propostas.map((p) => (
+            <AnaliseFornecedor key={p.indice} p={p} />
+          ))}
+        </div>
+      </Secao>
+
+      <Secao titulo="7. Detalhe por item">
         <div className="space-y-4">
           {resposta.propostas.map((p) => (
             <DetalheItens key={p.indice} proposta={p} aberto />
@@ -137,7 +159,7 @@ export function ParecerCotacao() {
         </div>
       </Secao>
 
-      <Secao titulo="7. Proveniência dos dados e do cálculo">
+      <Secao titulo="8. Proveniência dos dados e do cálculo">
         <ul className="space-y-1 text-xs">
           <li>
             Base de referência: {resposta.proveniencia.fonte} — commit/versão <span className="break-all font-medium">{resposta.proveniencia.versao}</span> — adapter {resposta.proveniencia.adapter}.

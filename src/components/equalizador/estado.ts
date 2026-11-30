@@ -1,5 +1,14 @@
 import { entradaEqualizadorSchema } from "@/lib/procurement/schema";
-import type { EntradaEqualizador, ItemProposta, PropostaEqualizador, RegimeTributario, ResultadoEqualizador } from "@/lib/procurement/tipos";
+import type {
+  Criticidade,
+  DecisaoComprador,
+  EntradaEqualizador,
+  ItemProposta,
+  PropostaEqualizador,
+  RegimeTributario,
+  RegraClassificacao,
+  ResultadoEqualizador,
+} from "@/lib/procurement/tipos";
 import type { Proveniencia } from "@/components/shared/api-types";
 import { ALIQUOTAS_VAZIAS, aliquotasParaApi, validarAliquotas, type AliquotasForm, type ChaveAliquota, type ErrosAliquotas } from "@/components/shared/aliquotas-nominais";
 import { casasDecimais, normalizarDecimal, novaChave, soDigitos } from "@/components/shared/format";
@@ -31,6 +40,40 @@ export interface ItemForm {
   cAtivSN: string;
 }
 
+/** Campos opcionais da "Análise do fornecedor" (ADR-006). Todos nascem vazios: nenhum valor padrão. */
+export interface AnaliseForm {
+  volume: string;
+  criticidade: "" | Criticidade;
+  simularHibrido: boolean;
+  /** Preço unitário renegociado no híbrido, por chave do item (vazio = mantém o preço proposto). */
+  precosHibrido: Record<string, string>;
+  verifFonte: string;
+  verifData: string;
+  /** Decisão do comprador registrada a partir do resultado (a API valida a justificativa). */
+  decisao: "" | DecisaoComprador;
+  justificativa: string;
+}
+
+export const analiseVazia = (): AnaliseForm => ({
+  volume: "",
+  criticidade: "",
+  simularHibrido: false,
+  precosHibrido: {},
+  verifFonte: "",
+  verifData: "",
+  decisao: "",
+  justificativa: "",
+});
+
+/** Regra de classificação (política de compras). Vazia por padrão: sem regra, sem sugestão. */
+export interface RegraForm {
+  limiteDiferenca: string;
+  limiteImpacto: string;
+  criticidades: Criticidade[];
+}
+
+export const regraVazia = (): RegraForm => ({ limiteDiferenca: "", limiteImpacto: "", criticidades: [] });
+
 export interface PropostaForm {
   key: string;
   fornecedor: string;
@@ -39,6 +82,7 @@ export interface PropostaForm {
   regime: RegimeForm;
   ef: { cbs: string; ibs: string; referencia: string };
   itens: ItemForm[];
+  analise: AnaliseForm;
 }
 
 export interface CompraForm {
@@ -52,6 +96,7 @@ export interface CompraForm {
 
 export interface EqualizadorForm {
   compra: CompraForm;
+  regra: RegraForm;
   propostas: PropostaForm[];
 }
 
@@ -88,12 +133,28 @@ export const propostaVazia = (): PropostaForm => ({
   regime: "",
   ef: { cbs: "", ibs: "", referencia: "" },
   itens: [itemVazio()],
+  analise: analiseVazia(),
 });
 
 export const formInicial = (): EqualizadorForm => ({
   compra: { data: "", regime: "", uf: "", municipio: "", usoConsumoPessoal: false, aliquotas: structuredClone(ALIQUOTAS_VAZIAS) },
+  regra: regraVazia(),
   propostas: [propostaVazia(), propostaVazia()],
 });
+
+/** Sessões gravadas antes do WP11 não têm os campos novos: completa com os valores vazios. */
+export function normalizarForm(f: EqualizadorForm): EqualizadorForm {
+  return {
+    ...f,
+    regra: { ...regraVazia(), ...(f.regra ?? {}) },
+    propostas: f.propostas.map((p) => ({ ...p, analise: { ...analiseVazia(), ...(p.analise ?? {}) } })),
+  };
+}
+
+/** Assinatura do formulário para detectar "resultado desatualizado"; a decisão do comprador reenvia o cálculo e fica de fora. */
+export function assinaturaForm(f: EqualizadorForm): string {
+  return JSON.stringify({ ...f, propostas: f.propostas.map((p) => ({ ...p, analise: { ...p.analise, decisao: "", justificativa: "" } })) });
+}
 
 export const anoDaData = (data: string): number | null => {
   if (!dataValida(data)) return null;
@@ -139,8 +200,27 @@ export function validarForm(f: EqualizadorForm): { entrada: EntradaEqualizador |
     }
   }
 
+  const rg = f.regra;
+  if (rg.limiteDiferenca.trim() !== "" && normalizarDecimal(rg.limiteDiferenca) === null) erros["regra.limiteDiferenca"] = "Limite inválido: número ≥ 0 em pontos percentuais (ex.: 1,5).";
+  if (rg.limiteImpacto.trim() !== "" && normalizarDecimal(rg.limiteImpacto) === null) erros["regra.limiteImpacto"] = "Limite inválido: valor em R$ ≥ 0, sem separador de milhar.";
+
   f.propostas.forEach((p, pi) => {
     const k = (campo: string) => `p${pi}.${campo}`;
+    const an = p.analise;
+    if (an.volume.trim() !== "") {
+      const v = normalizarDecimal(an.volume);
+      if (v === null || !(Number(v) > 0)) erros[k("volumeAnualEstimado")] = "Volume anual: valor em R$ maior que zero, sem separador de milhar (campo opcional).";
+    }
+    if (an.verifFonte.trim() !== "" || an.verifData.trim() !== "") {
+      if (an.verifFonte.trim() === "") erros[k("verif.fonte")] = "Informe a fonte da verificação (ex.: CND federal, consulta ao Simples).";
+      if (!dataValida(an.verifData)) erros[k("verif.data")] = "Informe a data da verificação.";
+    }
+    if (p.regime === "SIMPLES_NACIONAL" && an.simularHibrido) {
+      p.itens.forEach((it, ii) => {
+        const x = an.precosHibrido[it.key] ?? "";
+        if (x.trim() !== "" && normalizarDecimal(x) === null) erros[k(`i${ii}.precoHibrido`)] = "Preço renegociado inválido: número ≥ 0 (vírgula ou ponto decimal).";
+      });
+    }
     if (p.fornecedor.trim() === "") erros[k("fornecedor")] = "Informe o fornecedor.";
     if (p.cnpj !== "" && soDigitos(p.cnpj).length !== 14) erros[k("cnpj")] = "CNPJ deve ter 14 dígitos (campo opcional).";
     if (!/^[A-Z]{2}$/.test(p.uf)) erros[k("uf")] = "Selecione a UF do fornecedor.";
@@ -219,6 +299,22 @@ export function validarForm(f: EqualizadorForm): { entrada: EntradaEqualizador |
     if (p.regime === "SIMPLES_NACIONAL" && (p.ef.cbs.trim() || p.ef.ibs.trim() || p.ef.referencia.trim())) {
       prop.aliquotasEfetivasSimples = { cbs: normalizarDecimal(p.ef.cbs)!, ibs: normalizarDecimal(p.ef.ibs)!, referencia: p.ef.referencia.trim() };
     }
+    const an = p.analise;
+    if (an.volume.trim() !== "") prop.volumeAnualEstimado = normalizarDecimal(an.volume)!;
+    if (an.criticidade !== "") prop.criticidade = an.criticidade;
+    if (p.regime === "SIMPLES_NACIONAL" && an.simularHibrido) {
+      prop.simularHibrido = true;
+      const precos = p.itens.map((it) => {
+        const x = (an.precosHibrido[it.key] ?? "").trim();
+        return x === "" ? null : normalizarDecimal(x)!;
+      });
+      if (precos.some((x) => x !== null)) prop.precoRenegociadoHibrido = precos;
+    }
+    if (an.verifFonte.trim() !== "") prop.verificacaoFiscalComprador = { fonte: an.verifFonte.trim(), data: an.verifData };
+    if (an.decisao !== "") {
+      prop.decisaoComprador = an.decisao;
+      if (an.justificativa.trim() !== "") prop.justificativaDecisao = an.justificativa.trim();
+    }
     return prop;
   });
 
@@ -228,6 +324,7 @@ export function validarForm(f: EqualizadorForm): { entrada: EntradaEqualizador |
     compradorUf: c.uf,
     compradorMunicipioIbge: Number(c.municipio),
     finalidadeUsoConsumoPessoal: c.usoConsumoPessoal,
+    ...(regraParaApi(f.regra) ? { regraClassificacao: regraParaApi(f.regra)! } : {}),
     ...(exige ? { aliquotasNominaisInformadas: aliquotasParaApi(c.aliquotas, chavesAliquotasVisiveis(f)) as EntradaEqualizador["aliquotasNominaisInformadas"] } : {}),
     propostas,
   };
@@ -244,6 +341,15 @@ export function validarForm(f: EqualizadorForm): { entrada: EntradaEqualizador |
   return { entrada, erros, errosAliquotas };
 }
 
+/** Só envia o que o comprador preencheu; regra totalmente vazia não é enviada (sem regra, sem sugestão). */
+export function regraParaApi(r: RegraForm): RegraClassificacao | null {
+  const out: RegraClassificacao = {};
+  if (r.limiteDiferenca.trim() !== "") out.limiteDiferencaCreditoPercentual = normalizarDecimal(r.limiteDiferenca) ?? r.limiteDiferenca.trim();
+  if (r.limiteImpacto.trim() !== "") out.limiteImpactoAnual = normalizarDecimal(r.limiteImpacto) ?? r.limiteImpacto.trim();
+  if (r.criticidades.length > 0) out.criticidadesQueExigemNegociacao = r.criticidades;
+  return Object.keys(out).length > 0 ? out : null;
+}
+
 /** Traduz caminhos da API ("propostas[0].itens[1].quantidade" / "propostas.0.itens.1.quantidade") para as chaves de erro da UI. */
 export function caminhoParaChave(caminho: string): string | null {
   const c = caminho.replace(/\[(\d+)\]/g, ".$1");
@@ -251,6 +357,15 @@ export function caminhoParaChave(caminho: string): string | null {
   if (m) {
     const campo = m[3] === "ncm" || m[3] === "nbs" ? "ncmNbs" : m[3] === "valorOperacao" ? "valorUnitario" : m[3].replace(/^impostoSeletivo\./, "is.").replace(/^tributacaoRegular\./, "tribRegular.").replace("cClassTribIS", "cClassTribIS");
     return `p${m[1]}.i${m[2]}.${campo}`;
+  }
+  m = /^propostas\.(\d+)\.precoRenegociadoHibrido\.(\d+)$/.exec(c);
+  if (m) return `p${m[1]}.i${m[2]}.precoHibrido`;
+  m = /^propostas\.(\d+)\.verificacaoFiscalComprador\.(fonte|data)$/.exec(c);
+  if (m) return `p${m[1]}.verif.${m[2]}`;
+  m = /^regraClassificacao\.(\w+)$/.exec(c);
+  if (m) {
+    const mp: Record<string, string> = { limiteDiferencaCreditoPercentual: "regra.limiteDiferenca", limiteImpactoAnual: "regra.limiteImpacto", criticidadesQueExigemNegociacao: "regra.criticidades" };
+    return mp[m[1]] ?? "regra.geral";
   }
   m = /^propostas\.(\d+)\.aliquotasEfetivasSimples\.(\w+)$/.exec(c);
   if (m) return `p${m[1]}.ef.${m[2]}`;

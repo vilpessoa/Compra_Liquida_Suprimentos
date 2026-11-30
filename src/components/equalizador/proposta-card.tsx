@@ -11,6 +11,7 @@ import { NativeSelect } from "@/components/shared/native-select";
 import { Painel } from "@/components/shared/tone";
 import type { Uf } from "@/components/shared/api-types";
 import { itemPreenchido, itemVazio, type Erros, type ItemForm, type PropostaForm, type RegimeForm } from "./estado";
+import { AnaliseFornecedorForm } from "./analise-form";
 import { ItemEditor } from "./item-editor";
 
 export function PropostaCard({
@@ -160,6 +161,8 @@ export function PropostaCard({
             <Plus aria-hidden /> Adicionar item
           </Button>
         </div>
+
+        <AnaliseFornecedorForm id={id} proposta={proposta} erros={erros} prefixoErro={id} onChange={(fn) => onChange((p) => ({ ...p, analise: fn(p.analise) }))} />
       </CardContent>
     </Card>
   );

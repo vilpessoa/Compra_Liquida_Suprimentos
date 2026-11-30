@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Calculator, FileText, Loader2, Plus } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { DecisaoComprador } from "@/lib/procurement/tipos";
 import { ApiError, apiGet, apiPostJson, mensagemDeErro } from "@/components/shared/api";
 import type { UfsResponse, Uf } from "@/components/shared/api-types";
 import type { ErrosAliquotas } from "@/components/shared/aliquotas-nominais";
@@ -14,12 +15,17 @@ import { gravarSessao, lerSessao } from "@/components/shared/session";
 import { Painel } from "@/components/shared/tone";
 import { cn } from "@/lib/utils";
 import { CompraFormBloco } from "./compra-form";
+import { RegraClassificacaoForm } from "./analise-form";
+import { AnaliseFornecedor } from "./analise-fornecedor";
+import type { ErroDecisao } from "./decisao-comprador";
 import {
   CHAVE_SESSAO,
   MAX_PROPOSTAS,
+  assinaturaForm,
   caminhoParaChave,
   formInicial,
   itemVazio,
+  normalizarForm,
   propostaVazia,
   validarForm,
   type EqualizadorForm,
@@ -60,24 +66,40 @@ export function EqualizadorPage() {
   const [calculando, setCalculando] = useState(false);
   const [resultado, setResultado] = useState<SessaoEqualizador["resultado"]>(null);
   const [instantaneo, setInstantaneo] = useState<string | null>(null);
+  const [decidindo, setDecidindo] = useState<number | null>(null);
+  const [errosDecisao, setErrosDecisao] = useState<Record<number, ErroDecisao | null>>({});
   const areaResultado = useRef<HTMLDivElement>(null);
 
   // Restaura a sessão (sessionStorage) depois da hidratação.
   useEffect(() => {
     const s = lerSessao<SessaoEqualizador>(CHAVE_SESSAO);
     if (s?.form && Array.isArray(s.form.propostas) && s.form.propostas.length > 0) {
-      setForm(s.form);
+      const f = normalizarForm(s.form);
+      setForm(f);
       setResultado(s.resultado ?? null);
-      setInstantaneo(s.resultado ? JSON.stringify(s.form) : null);
+      setInstantaneo(s.resultado ? assinaturaForm(f) : null);
     }
     setHidratado(true);
   }, []);
 
+  const ultimo = useRef<SessaoEqualizador | null>(null);
   useEffect(() => {
     if (!hidratado) return;
-    const t = setTimeout(() => gravarSessao(CHAVE_SESSAO, { form, resultado } satisfies SessaoEqualizador), 250);
+    ultimo.current = { form, resultado };
+    const t = setTimeout(() => {
+      gravarSessao(CHAVE_SESSAO, ultimo.current);
+      ultimo.current = null;
+    }, 250);
     return () => clearTimeout(t);
   }, [form, resultado, hidratado]);
+
+  // Ao sair da página (ex.: abrir o Parecer logo após um cálculo ou decisão), grava o que ainda estava pendente no debounce.
+  useEffect(
+    () => () => {
+      if (ultimo.current) gravarSessao(CHAVE_SESSAO, ultimo.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     const ac = new AbortController();
@@ -89,7 +111,7 @@ export function EqualizadorPage() {
     return () => ac.abort();
   }, []);
 
-  const desatualizado = useMemo(() => resultado !== null && instantaneo !== null && instantaneo !== JSON.stringify(form), [resultado, instantaneo, form]);
+  const desatualizado = useMemo(() => resultado !== null && instantaneo !== null && instantaneo !== assinaturaForm(form), [resultado, instantaneo, form]);
 
   const alterarForm = useCallback((fn: (f: EqualizadorForm) => EqualizadorForm) => setForm(fn), []);
 
@@ -141,7 +163,7 @@ export function EqualizadorPage() {
     try {
       const resposta = await apiPostJson<NonNullable<SessaoEqualizador["resultado"]>["resposta"]>("/api/equalizar", v.entrada);
       setResultado({ entrada: v.entrada, resposta, emitidoEm: new Date().toISOString() });
-      setInstantaneo(JSON.stringify(form));
+      setInstantaneo(assinaturaForm(form));
       requestAnimationFrame(() => areaResultado.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
     } catch (e) {
       const novos: Erros = {};
@@ -164,6 +186,40 @@ export function EqualizadorPage() {
     }
   }
 
+  /** Registra (ou remove) a decisão do comprador e reenvia o MESMO cálculo exibido, agora com decisaoComprador/justificativaDecisao. */
+  async function decidir(indice: number, decisao: "" | DecisaoComprador, justificativa: string) {
+    if (!resultado) return;
+    setErrosDecisao((m) => ({ ...m, [indice]: null }));
+    setDecidindo(indice);
+    const entrada = {
+      ...resultado.entrada,
+      propostas: resultado.entrada.propostas.map((p, k) => {
+        if (k !== indice) return p;
+        const { decisaoComprador: _d, justificativaDecisao: _j, ...resto } = p;
+        void _d;
+        void _j;
+        return decisao === "" ? resto : { ...resto, decisaoComprador: decisao, ...(justificativa.trim() !== "" ? { justificativaDecisao: justificativa.trim() } : {}) };
+      }),
+    };
+    try {
+      const resposta = await apiPostJson<NonNullable<SessaoEqualizador["resultado"]>["resposta"]>("/api/equalizar", entrada);
+      setResultado({ entrada, resposta, emitidoEm: new Date().toISOString() });
+      setForm((f) =>
+        f.propostas.length !== entrada.propostas.length
+          ? f
+          : { ...f, propostas: f.propostas.map((p, k) => (k === indice ? { ...p, analise: { ...p.analise, decisao, justificativa } } : p)) },
+      );
+    } catch (e) {
+      if (e instanceof ApiError) {
+        const naJustificativa = e.codigo === "JUSTIFICATIVA_DECISAO_OBRIGATORIA" || /justificativaDecisao/.test(e.campo ?? "") || (e.detalhes ?? []).some((d) => /justificativaDecisao/.test(d.campo));
+        const msg = e.detalhes?.find((d) => /justificativaDecisao/.test(d.campo))?.mensagem ?? e.message;
+        setErrosDecisao((m) => ({ ...m, [indice]: naJustificativa ? { justificativa: `${e.codigo ? `${e.codigo}: ` : ""}${msg}` } : { geral: `${e.codigo ? `${e.codigo}: ` : ""}${e.message}` } }));
+      } else setErrosDecisao((m) => ({ ...m, [indice]: { geral: mensagemDeErro(e) } }));
+    } finally {
+      setDecidindo(null);
+    }
+  }
+
   const n = form.propostas.length;
 
   return (
@@ -174,6 +230,8 @@ export function EqualizadorPage() {
       </PageTitle>
 
       <CompraFormBloco form={form} ufs={ufs} erroUfs={erroUfs} erros={erros} errosAliquotas={errosAliquotas} onChange={(fn) => alterarForm((f) => ({ ...f, compra: fn(f.compra) }))} />
+
+      <RegraClassificacaoForm regra={form.regra} erros={erros} onChange={(fn) => alterarForm((f) => ({ ...f, regra: fn(f.regra) }))} />
 
       <ImportarProposta data={form.compra.data} numPropostas={n} ufs={ufs} onAplicar={aplicarImportacao} />
 
@@ -254,6 +312,14 @@ export function EqualizadorPage() {
               <StatusProposta key={p.indice} p={p} />
             ))}
           </div>
+          <section aria-labelledby="analise-titulo" className="space-y-3" data-testid="analise-fornecedores">
+            <h3 id="analise-titulo" className="text-base font-semibold text-navy">
+              Análise do fornecedor
+            </h3>
+            {resultado.resposta.propostas.map((p) => (
+              <AnaliseFornecedor key={p.indice} p={p} onDecidir={(d, j) => decidir(p.indice, d, j)} enviando={decidindo === p.indice} erro={errosDecisao[p.indice] ?? null} />
+            ))}
+          </section>
           <Card>
             <CardHeader>
               <CardTitle className="text-base font-semibold text-navy">Detalhe por item</CardTitle>

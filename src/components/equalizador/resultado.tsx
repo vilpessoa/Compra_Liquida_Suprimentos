@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Chip, Painel } from "@/components/shared/tone";
 import { dataBr, moeda, numero, textoOficial } from "@/components/shared/format";
+import { SugestaoTexto, ValorMoeda, ValorPontos, ROTULO_CLASSE } from "./analise-comum";
 import type { ItemResultado, MotivoIndeterminado, Ranking, ResultadoProposta } from "@/lib/procurement/tipos";
 
 const ZERO = /^0+(\.0+)?$/;
@@ -131,6 +132,38 @@ export function TabelaComparativa({ propostas, ranking }: { propostas: Resultado
       ),
     },
     { rotulo: "Custo Líquido Efetivo", forte: true, cel: (p) => <Celula p={p} valor={p.valores?.custoLiquido} /> },
+    {
+      rotulo: "Diferença de crédito por regime",
+      cel: (p) => {
+        const c = p.comparacaoRegime;
+        if (c === undefined) return <span className="text-xs text-muted-foreground">não disponível</span>;
+        if (c === null) return <span className="text-xs text-muted-foreground">não se aplica</span>;
+        return (
+          <span className="num flex min-w-0 flex-col items-end text-right" data-testid={`dif-regime-${p.indice + 1}`}>
+            <ValorMoeda v={c.diferencaCredito} sinal />
+            <span className="block text-right text-[11px] font-normal text-muted-foreground">
+              <ValorPontos v={c.diferencaPercentualSobreValor} /> do valor
+            </span>
+            {c.status === "OK" && c.diferencaCredito === "0.00" ? <span className="block text-right text-[11px] font-normal text-muted-foreground">nula por definição (regime regular)</span> : null}
+          </span>
+        );
+      },
+    },
+    {
+      rotulo: "Classificação / decisão",
+      cel: (p) => (
+        <span className="flex flex-col items-end gap-1" data-testid={`classif-${p.indice + 1}`}>
+          <SugestaoTexto p={p} />
+          {p.decisaoComprador ? (
+            <span className="text-xs font-semibold">
+              Decisão: {ROTULO_CLASSE[p.decisaoComprador.decisao]}
+            </span>
+          ) : (
+            <span className="text-[11px] font-normal text-muted-foreground">sem decisão registrada</span>
+          )}
+        </span>
+      ),
+    },
     { rotulo: "Saving Tributário (vs. pior comparável)", cel: (p, i) => (p.valores ? <span className="num">{saving(i)}</span> : <span className="font-semibold text-warning">Indeterminado</span>) },
   ];
 
