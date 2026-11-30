@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Chip, Painel } from "@/components/shared/tone";
@@ -13,7 +14,7 @@ import {
   type SimulacaoHibrida,
   type ValorOuIndeterminado,
 } from "@/lib/procurement/tipos";
-import { ChipClasse, ehIndeterminado, Indeterminado, ROTULO_CLASSE, ValorMoeda, ValorPontos } from "./analise-comum";
+import { ChipClasse, ehIndeterminado, Indeterminado, precosPeloEquilibrio, ROTULO_CLASSE, ValorMoeda, ValorPontos } from "./analise-comum";
 import { ROTULO_CRITICIDADE } from "./analise-form";
 import { DecisaoCompradorControle, type ErroDecisao } from "./decisao-comprador";
 import { rotuloRegime } from "./resultado";
@@ -79,7 +80,20 @@ function CreditoPorRegime({ c }: { c: ComparacaoRegime | null | undefined }) {
         <Par rotulo="Base do percentual (valor da operação)">
           <span className="num">{moeda(c.valorOperacaoBase)}</span>
         </Par>
+        {c.custoLiquidoAtual !== undefined ? (
+          <Par rotulo="Custo líquido atual (proposta como está)">
+            <span className="num" data-testid="custo-liquido-atual">{moeda(c.custoLiquidoAtual)}</span>
+          </Par>
+        ) : null}
+        {c.custoLiquidoRegimeRegularMesmoValor !== undefined ? (
+          <Par rotulo="Custo líquido se regime regular, mesmo valor da operação">
+            <span className="num" data-testid="custo-liquido-regular">{moeda(c.custoLiquidoRegimeRegularMesmoValor)}</span>
+          </Par>
+        ) : null}
       </Dl>
+      <Painel tone="info" titulo="Diferença de crédito não é economia">
+        <p data-testid="observacao-regime">{c.observacao}</p>
+      </Painel>
       {c.motivo && c.status === "OK" ? <p className="rounded-md bg-muted p-2 text-xs [overflow-wrap:anywhere]">{c.motivo}</p> : null}
       {c.status === "INDETERMINADO" ? <MotivoAcao motivo={c.motivo} acao={c.acao} /> : null}
       <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">Alíquotas do cálculo regular: {c.origemAliquotasRegimeRegular}</p>
@@ -92,7 +106,18 @@ function Celula({ v }: { v: ValorOuIndeterminado | null | undefined }) {
   return <ValorMoeda v={v ?? INDET} nulo="—" />;
 }
 
-function SimplesHibrido({ p, s }: { p: ResultadoProposta; s: SimulacaoHibrida }) {
+function SimplesHibrido({
+  p,
+  s,
+  unitarios,
+  onPreencherPrecos,
+}: {
+  p: ResultadoProposta;
+  s: SimulacaoHibrida;
+  unitarios?: string[];
+  onPreencherPrecos?: (precos: string[]) => void;
+}) {
+  const [preenchido, setPreenchido] = useState(false);
   const ok = s.status === "OK";
   const v = p.valores;
   const hib = (x: string | null | undefined): ValorOuIndeterminado => (ok && x !== null && x !== undefined ? x : INDET);
@@ -117,7 +142,12 @@ function SimplesHibrido({ p, s }: { p: ResultadoProposta; s: SimulacaoHibrida })
     { rotulo: "Crédito recuperável", atual: <Celula v={s.cenarioAtual.creditoRecuperavel} />, hibrido: <Celula v={hib(s.creditoRecuperavel)} /> },
     { rotulo: "Custo líquido", forte: true, atual: <Celula v={s.cenarioAtual.custoLiquido} />, hibrido: <Celula v={hib(s.custoLiquido)} /> },
   ];
-  const reduz = !ehIndeterminado(s.deltaCustoLiquido) && s.deltaCustoLiquido.trim().startsWith("-");
+  const delta = s.deltaCustoLiquido;
+  const reduz = !ehIndeterminado(delta) && delta.trim().startsWith("-");
+  const aumenta = !ehIndeterminado(delta) && !reduz && !/^0+(\.0+)?$/.test(delta.trim());
+  const eq = s.valorOperacaoEquilibrio;
+  const eqNumerico = !ehIndeterminado(eq) && /^\d+(\.\d+)?$/.test(eq.trim());
+  const precos = eqNumerico && unitarios && p.valores ? precosPeloEquilibrio(unitarios, p.valores.valorOperacao, eq) : null;
   return (
     <Bloco titulo="Simples híbrido (IBS/CBS pelo regime regular)" testId="analise-hibrido">
       <p className="rounded-md bg-muted p-2 text-xs font-medium [overflow-wrap:anywhere]" data-testid="rotulo-preco-hibrido">
@@ -164,17 +194,60 @@ function SimplesHibrido({ p, s }: { p: ResultadoProposta; s: SimulacaoHibrida })
           ))}
         </TableBody>
       </Table>
-      <Dl>
-        <Par rotulo="Ganho de crédito (híbrido − atual)" forte>
-          <ValorMoeda v={s.ganhoCredito} sinal />
-        </Par>
-        <Par rotulo="Δ custo líquido (híbrido − atual)" forte>
-          <span className={reduz ? "text-success" : undefined}>
-            <ValorMoeda v={s.deltaCustoLiquido} sinal />
-          </span>
-          {reduz ? <span className="block text-[11px] font-normal text-success">o híbrido reduz o custo líquido</span> : null}
-        </Par>
-      </Dl>
+      <div
+        className={`rounded-lg border p-3 ${reduz ? "border-success-border bg-success-soft" : aumenta ? "border-danger-border bg-danger-soft" : "border-border bg-muted/40"}`}
+        data-testid="delta-custo-liquido"
+        data-sinal={reduz ? "reduz" : aumenta ? "aumenta" : "neutro"}
+      >
+        <p className="text-xs font-semibold text-muted-foreground">Δ custo líquido (híbrido − atual) — métrica principal</p>
+        <p className={`num text-xl font-semibold ${reduz ? "text-success" : aumenta ? "text-danger" : ""}`}>
+          <ValorMoeda v={delta} sinal />
+        </p>
+        {reduz ? <p className="text-xs font-medium text-success">O híbrido reduz o seu custo líquido neste preço.</p> : null}
+        {aumenta ? <p className="text-xs font-medium text-danger">O híbrido aumenta o seu custo líquido neste preço.</p> : null}
+        <p className="mt-2 text-xs text-muted-foreground">
+          Ganho de crédito (híbrido − atual), métrica secundária: <span className="num font-semibold text-foreground"><ValorMoeda v={s.ganhoCredito} sinal /></span>. Ganho de crédito isolado não é economia.
+        </p>
+      </div>
+      <div className="space-y-2 rounded-lg border border-warning-border bg-warning-soft p-3" data-testid="equilibrio-hibrido">
+        {eqNumerico ? (
+          <p className="text-sm font-semibold">
+            O híbrido só reduz seu custo líquido se o valor da operação ficar abaixo de <span className="num">{moeda(eq)}</span>
+          </p>
+        ) : (
+          <p className="text-sm font-semibold">
+            Valor de equilíbrio: <Indeterminado />
+          </p>
+        )}
+        <p className="text-xs [overflow-wrap:anywhere]" data-testid="rotulo-equilibrio">
+          {s.rotuloValorOperacaoEquilibrio}
+        </p>
+        {onPreencherPrecos && precos ? (
+          <div className="space-y-1">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-testid="usar-equilibrio"
+              onClick={() => {
+                onPreencherPrecos(precos);
+                setPreenchido(true);
+              }}
+            >
+              Usar como preço renegociado
+            </Button>
+            <p className="text-xs">
+              Preenche, no formulário desta proposta, o preço unitário renegociado de cada item (proporcional ao valor proposto de cada item, truncado em 4 casas). São
+              valores editáveis: ajuste para menos e clique em “Calcular e equalizar propostas”; o portal recalcula tudo com o motor oficial.
+            </p>
+            {preenchido ? (
+              <p role="status" className="text-xs font-semibold" data-testid="equilibrio-preenchido">
+                Preços preenchidos na seção “Análise do fornecedor” da proposta {p.indice + 1}. Revise e recalcule.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
       {s.compradorSemCredito ? (
         <Painel tone="info" titulo="Comprador sem direito a crédito">
           <p>{s.compradorSemCredito.mensagem}</p>
@@ -328,7 +401,7 @@ function Classificacao({
             <p className="text-xs font-semibold">Regra aplicada</p>
             <RegraAplicada r={c.regraAplicada} />
           </div>
-          <p className="text-[11px] text-muted-foreground">Substituir nunca é sugerido automaticamente: só existe como decisão do comprador, com justificativa.</p>
+          <p className="text-[11px] text-muted-foreground">Ganho de crédito isolado não justifica apoiar: Apoiar exige que o híbrido reduza o custo líquido. Substituir nunca é sugerido automaticamente: só existe como decisão do comprador, com justificativa.</p>
         </>
       ) : (
         <div className="space-y-1">
@@ -366,8 +439,12 @@ export function AnaliseFornecedor({
   onDecidir,
   enviando,
   erro,
+  unitarios,
+  onPreencherPrecos,
 }: {
   p: ResultadoProposta;
+  unitarios?: string[];
+  onPreencherPrecos?: (precos: string[]) => void;
   onDecidir?: (decisao: "" | DecisaoComprador, justificativa: string) => void;
   enviando?: boolean;
   erro?: ErroDecisao | null;
@@ -390,7 +467,7 @@ export function AnaliseFornecedor({
           <Impacto i={p.impacto} />
           {p.simulacaoHibrida ? (
             <div className="lg:col-span-2">
-              <SimplesHibrido p={p} s={p.simulacaoHibrida} />
+              <SimplesHibrido p={p} s={p.simulacaoHibrida} unitarios={unitarios} onPreencherPrecos={onPreencherPrecos} />
             </div>
           ) : null}
           <SituacaoFiscal p={p} />

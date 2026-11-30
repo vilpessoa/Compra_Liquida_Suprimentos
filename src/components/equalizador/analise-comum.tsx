@@ -48,3 +48,31 @@ export function SugestaoTexto({ p }: { p: ResultadoProposta }): ReactNode {
   if (p.classificacao.sugerida === null) return <span className="text-xs text-muted-foreground">sem sugestão</span>;
   return <ChipClasse classe={p.classificacao.sugerida} prefixo="Sugerida:" />;
 }
+
+// ── Preenchimento do preço renegociado (só ajuda de digitação; o cálculo é sempre do motor oficial) ──
+function escalar(v: string, casas: number): bigint | null {
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(v.trim());
+  if (!m) return null;
+  const frac = (m[2] ?? "").padEnd(casas, "0").slice(0, casas);
+  return BigInt(m[1] + frac);
+}
+
+/**
+ * Distribui o valor de equilíbrio (total) entre os itens de forma proporcional ao valor proposto de cada um:
+ * preço unitário renegociado = preço unitário proposto × equilíbrio ÷ valor total proposto, truncado em 4 casas
+ * (nunca acima do equilíbrio). Devolve null se algum termo não for numérico.
+ */
+export function precosPeloEquilibrio(unitarios: string[], totalProposto: string, equilibrio: string): string[] | null {
+  const tot = escalar(totalProposto, 2);
+  const eq = escalar(equilibrio, 2);
+  if (tot === null || eq === null || tot === BigInt(0)) return null;
+  const out: string[] = [];
+  for (const u of unitarios) {
+    const un = escalar(u, 6);
+    if (un === null) return null;
+    const r = ((un * eq) / tot / BigInt(100)) * BigInt(100); // escala 1e6, truncado em 4 casas
+    const txt = r.toString().padStart(7, "0");
+    out.push(`${txt.slice(0, -6)}.${txt.slice(-6, -2)}`);
+  }
+  return out;
+}

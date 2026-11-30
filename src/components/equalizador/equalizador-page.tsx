@@ -220,6 +220,17 @@ export function EqualizadorPage() {
     }
   }
 
+  /** Preenche (editável) o preço renegociado do híbrido de cada item; não calcula nada: o recálculo é do motor oficial. */
+  function preencherPrecos(indice: number, precos: string[]) {
+    alterarForm((f) => {
+      const alvo = f.propostas[indice];
+      if (!alvo || alvo.itens.length !== precos.length) return f;
+      const map: Record<string, string> = {};
+      alvo.itens.forEach((it, k) => (map[it.key] = precos[k].replace(".", ",")));
+      return { ...f, propostas: f.propostas.map((p, k) => (k === indice ? { ...p, analise: { ...p.analise, simularHibrido: true, precosHibrido: map } } : p)) };
+    });
+  }
+
   const n = form.propostas.length;
 
   return (
@@ -317,7 +328,12 @@ export function EqualizadorPage() {
               Análise do fornecedor
             </h3>
             {resultado.resposta.propostas.map((p) => (
-              <AnaliseFornecedor key={p.indice} p={p} onDecidir={(d, j) => decidir(p.indice, d, j)} enviando={decidindo === p.indice} erro={errosDecisao[p.indice] ?? null} />
+              <AnaliseFornecedor
+                key={p.indice}
+                p={p}
+                unitarios={resultado.entrada.propostas[p.indice]?.itens.map((it) => it.valorOperacao)}
+                onPreencherPrecos={(precos) => preencherPrecos(p.indice, precos)}
+                onDecidir={(d, j) => decidir(p.indice, d, j)} enviando={decidindo === p.indice} erro={errosDecisao[p.indice] ?? null} />
             ))}
           </section>
           <Card>
