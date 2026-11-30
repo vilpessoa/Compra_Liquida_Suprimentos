@@ -57,7 +57,7 @@ describe("retrocompatibilidade e ranking", () => {
     expect(r.propostas[1].valores!.custoLiquido).toBe("99.00");
     expect(r.ranking).toMatchObject({ disponivel: true, melhores: [1], savingMelhorVsPior: "1.00" });
     for (const p of r.propostas) {
-      expect(p.comparacaoRegime).toBeNull();
+      expect(p.comparacaoRegime).toMatchObject({ status: "OK", diferencaCredito: "0.00", diferencaPercentualSobreValor: "0.0000" });
       expect(p.simulacaoHibrida).toBeNull();
       expect(p.classificacao).toBeNull();
       expect(p.decisaoComprador).toBeNull();

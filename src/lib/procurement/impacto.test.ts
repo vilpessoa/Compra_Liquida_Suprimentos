@@ -32,11 +32,11 @@ describe("impacto: métricas e projeção linear", () => {
     expect(i.projecaoAnual!.creditoRecuperavelAnual).toBe("11.78"); // 1,06 × 1000 ÷ 90 = 11,7777…
   });
 
-  it("fornecedor regular: diferença de regime não se aplica (null), crédito da cotação projetável", async () => {
+  it("fornecedor regular: diferença de regime nula por definição, crédito da cotação projetável", async () => {
     const r = await equalizar(entrada2027([regular("A", "10", { volumeAnualEstimado: "1000" })]), deps);
     const i = r.propostas[0].impacto!;
-    expect(i.diferencaCreditoRegime).toBeNull();
-    expect(i.projecaoAnual).toMatchObject({ diferencaCreditoRegimeAnual: null });
+    expect(i.diferencaCreditoRegime).toBe("0.00"); // nula por definição
+    expect(i.projecaoAnual).toMatchObject({ diferencaCreditoRegimeAnual: "0.00" });
     expect(i.creditoRecuperavelCotacao).toBe("8.90"); // 100,00 × (8,8% + 0,05% + 0,05%)
     expect(i.projecaoAnual!.creditoRecuperavelAnual).toBe("89.00");
   });

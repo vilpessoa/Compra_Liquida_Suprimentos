@@ -1,6 +1,8 @@
 /**
  * Diferença de crédito por regime (item 01 do plano, Fase 2).
  *
+
+ * (Fornecedor já REGULAR com proposta OK: diferença nula por definição; INDETERMINADA segue INDETERMINADA.)
  * Para cada proposta de fornecedor SIMPLES_NACIONAL, calcula "o crédito que o comprador teria se este fornecedor
  * apurasse IBS/CBS no regime regular": monta a MESMA operação (mesmos itens, NCM/NBS, CST/cClassTrib, quantidade, valor
  * da operação, data, município do comprador e — a partir de 2027 — as alíquotas nominais informadas pelo usuário) e a

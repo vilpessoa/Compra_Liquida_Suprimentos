@@ -38,7 +38,7 @@ nunca estima preço. O impacto no custo do fornecedor (DAS × regime regular) é
 Para proposta de fornecedor do Simples, a mesma operação (itens, NCM/NBS, CST/cClassTrib, quantidade, valor, data, município
 do comprador e, a partir de 2027, as alíquotas nominais informadas) é calculada como regime regular, com a **mesma regra de
 crédito** (`credito.ts`). `diferencaCredito = crédito regular − crédito obtido`. Lado indeterminado ⇒ diferença
-`INDETERMINADO`. Comprador sem direito a crédito (Simples ou uso/consumo pessoal) ⇒ 0 nos dois lados, por regra.
+`INDETERMINADO`. Fornecedor já do regime regular (proposta OK): obtido = regular = crédito da própria proposta, diferença `0.00` "por definição" (a classificação avalia normalmente, tipicamente MONITORAR); proposta regular INDETERMINADA segue INDETERMINADA. Comprador sem direito a crédito (Simples ou uso/consumo pessoal) ⇒ 0 nos dois lados, por regra.
 
 ### 3. Projeção anual: linear
 `projeção anual = métrica da cotação × (volumeAnualEstimado ÷ valor total da operação da cotação)`, rotulada "projeção linear

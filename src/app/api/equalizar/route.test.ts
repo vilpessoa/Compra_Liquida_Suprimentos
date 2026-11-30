@@ -91,7 +91,7 @@ describe("POST /api/equalizar", () => {
     it("sem campos novos: classificacao null (regra não configurada) e retrocompatível", async () => {
       const j = await (await post(entrada())).json();
       expect(j.propostas[0].classificacao).toBeNull();
-      expect(j.propostas[0].comparacaoRegime).toBeNull();
+      expect(j.propostas[0].comparacaoRegime).toMatchObject({ status: "OK", diferencaCredito: "0.00" });
       expect(j.ranking).toMatchObject({ disponivel: true, melhores: [1] });
     });
 

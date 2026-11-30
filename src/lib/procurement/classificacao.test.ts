@@ -172,7 +172,8 @@ describe("classificacao: integrada ao Equalizador (2027)", () => {
     expect(c.justificativa).toHaveLength(4);
     expect(c.justificativa[1]).toContain("7.7111%");
     expect(c.justificativa[2]).toContain("R$ 694.00");
-    expect(r.propostas[1].classificacao!.sugerida).toBeNull(); // fornecedor regular: sem métrica de regime
+    expect(r.propostas[1].classificacao!.sugerida).toBe("MONITORAR"); // fornecedor regular: diferença nula por definição
+    expect(r.propostas[1].classificacao!.justificativa[1]).toMatch(/0\.0000% .* < 5% — não atendido/);
     expect(r.propostas[0].classificacaoMotivo).toBeUndefined();
   });
 

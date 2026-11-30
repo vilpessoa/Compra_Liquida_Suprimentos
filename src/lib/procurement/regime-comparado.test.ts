@@ -20,9 +20,17 @@ describe("regime-comparado: diferença de crédito por regime (fornecedor do Sim
     expect(r.propostas[0].valores!.creditoRecuperavel.total).toBe("1.06");
   });
 
-  it("fornecedor do regime regular não tem comparação (null)", async () => {
+  it("fornecedor do regime regular OK: obtido = regular = crédito da própria proposta, diferença nula por definição", async () => {
     const r = await equalizar(entrada2027([regular("A", "10")]), deps);
-    expect(r.propostas[0].comparacaoRegime).toBeNull();
+    expect(r.propostas[0].comparacaoRegime).toMatchObject({
+      status: "OK", creditoObtido: "8.90", creditoRegimeRegular: "8.90", diferencaCredito: "0.00", diferencaPercentualSobreValor: "0.0000",
+      motivo: "fornecedor já apura IBS/CBS no regime regular — diferença por regime nula por definição",
+    });
+  });
+
+  it("fornecedor regular INDETERMINADO (2027 sem alíquotas nominais) continua INDETERMINADO", async () => {
+    const r = await equalizar(entrada2027([regular("A", "10")], { aliquotasNominaisInformadas: undefined }), deps);
+    expect(r.propostas[0].comparacaoRegime).toMatchObject({ status: "INDETERMINADO", creditoObtido: "INDETERMINADO", diferencaCredito: "INDETERMINADO" });
   });
 
   it("2026: lado Simples INDETERMINADO (motor do Simples só vigora em 2027) => obtido e diferença INDETERMINADO, nunca zero", async () => {

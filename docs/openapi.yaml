@@ -958,7 +958,7 @@ components:
       type: string
     ComparacaoRegime:
       type: object
-      description: "Diferença de crédito por regime: o crédito que o comprador teria se este fornecedor apurasse IBS/CBS no regime regular (mesma operação, mesma regra de crédito), menos o crédito obtido. Só fornecedor do Simples (null para regular)."
+      description: "Diferença de crédito por regime: o crédito que o comprador teria se este fornecedor apurasse IBS/CBS no regime regular (mesma operação, mesma regra de crédito), menos o crédito obtido. Fornecedor regular OK: obtido = regular, diferença \"0.00\" por definição; regular INDETERMINADO segue INDETERMINADO."
       properties:
         status: { type: string, enum: [OK, INDETERMINADO] }
         rotulo: { type: string, const: "Diferença de crédito por regime" }
