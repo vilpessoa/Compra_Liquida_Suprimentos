@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Chip, Painel } from "@/components/shared/tone";
 import { dataBr, moeda, numero, textoOficial } from "@/components/shared/format";
@@ -22,8 +21,8 @@ import { rotuloRegime } from "./resultado";
 
 function Bloco({ titulo, children, testId }: { titulo: string; children: ReactNode; testId?: string }) {
   return (
-    <section className="min-w-0 space-y-2 rounded-lg border border-border bg-card p-3 avoid-break" data-testid={testId}>
-      <h4 className="text-sm font-semibold text-navy print:text-black">{titulo}</h4>
+    <section className="min-w-0 space-y-3 rounded-sm border border-border bg-card p-4 avoid-break" data-testid={testId}>
+      <h4 className="text-sm font-semibold text-foreground">{titulo}</h4>
       {children}
     </section>
   );
@@ -96,7 +95,7 @@ function CreditoPorRegime({ c }: { c: ComparacaoRegime | null | undefined }) {
       <Painel tone="info" titulo="Diferença de crédito não é economia">
         <p data-testid="observacao-regime">{c.observacao}</p>
       </Painel>
-      {c.motivo && c.status === "OK" ? <p className="rounded-md bg-muted p-2 text-xs [overflow-wrap:anywhere]">{c.motivo}</p> : null}
+      {c.motivo && c.status === "OK" ? <p className="rounded-sm bg-muted p-2 text-xs [overflow-wrap:anywhere]">{c.motivo}</p> : null}
       {c.status === "INDETERMINADO" ? <MotivoAcao motivo={c.motivo} acao={c.acao} /> : null}
       <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">Alíquotas do cálculo regular: {c.origemAliquotasRegimeRegular}</p>
     </Bloco>
@@ -152,7 +151,7 @@ function SimplesHibrido({
   const precos = eqNumerico && unitarios && p.valores ? precosPeloEquilibrio(unitarios, p.valores.valorOperacao, eq) : null;
   return (
     <Bloco titulo="Simples híbrido (IBS/CBS pelo regime regular)" testId="analise-hibrido">
-      <p className="rounded-md bg-muted p-2 text-xs font-medium [overflow-wrap:anywhere]" data-testid="rotulo-preco-hibrido">
+      <p className="rounded-sm bg-muted p-2 text-xs font-medium [overflow-wrap:anywhere]" data-testid="rotulo-preco-hibrido">
         {s.rotuloPreco}
       </p>
       {!ok ? (
@@ -197,7 +196,7 @@ function SimplesHibrido({
         </TableBody>
       </Table>
       <div
-        className={`rounded-lg border p-3 ${reduz ? "border-success-border bg-success-soft" : aumenta ? "border-danger-border bg-danger-soft" : "border-border bg-muted/40"}`}
+        className={`rounded-sm border p-4 ${reduz ? "border-success-border bg-success-soft" : aumenta ? "border-danger-border bg-danger-soft" : "border-border bg-muted/40"}`}
         data-testid="delta-custo-liquido"
         data-sinal={reduz ? "reduz" : aumenta ? "aumenta" : "neutro"}
       >
@@ -211,7 +210,7 @@ function SimplesHibrido({
           Ganho de crédito (híbrido − atual), métrica secundária: <span className="num font-semibold text-foreground"><ValorMoeda v={s.ganhoCredito} sinal /></span>. Ganho de crédito isolado não é economia.
         </p>
       </div>
-      <div className="space-y-2 rounded-lg border border-warning-border bg-warning-soft p-3" data-testid="equilibrio-hibrido">
+      <div className="space-y-2 rounded-sm border border-warning-border border-l-[3px] border-l-warning bg-warning-soft p-4" data-testid="equilibrio-hibrido">
         {eqNumerico ? (
           <p className="text-sm font-semibold">
             O híbrido só reduz seu custo líquido se o valor da operação ficar abaixo de <span className="num">{moeda(eq)}</span>
@@ -244,7 +243,7 @@ function SimplesHibrido({
             </p>
             {preenchido ? (
               <p role="status" className="text-xs font-semibold" data-testid="equilibrio-preenchido">
-                Preços preenchidos na seção “Análise do fornecedor” da proposta {p.indice + 1}. Revise e recalcule.
+                Preços preenchidos em “Opções avançadas” da proposta {p.indice + 1}. Revise e recalcule.
               </p>
             ) : null}
           </div>
@@ -282,14 +281,14 @@ function DiferencaCustoLiquido({ d }: { d: DiferencaCustoLiquidoVsMelhor | undef
   if (!d) return null;
   if (d.status !== "OK") {
     return (
-      <div className="space-y-1 rounded-md bg-muted p-2" data-testid="dif-custo-liquido">
+      <div className="space-y-1 rounded-sm bg-muted p-2" data-testid="dif-custo-liquido">
         <p className="text-xs font-semibold">Diferença de custo líquido vs. melhor proposta</p>
         <p className="text-xs [overflow-wrap:anywhere]">Não avaliado: {d.motivo}</p>
       </div>
     );
   }
   return (
-    <div className="space-y-1 rounded-md bg-muted p-2" data-testid="dif-custo-liquido">
+    <div className="space-y-1 rounded-sm bg-muted p-2" data-testid="dif-custo-liquido">
       <p className="text-xs font-semibold">Diferença de custo líquido vs. melhor proposta</p>
       <Dl>
         <Par rotulo="Melhor proposta do ranking">
@@ -331,7 +330,7 @@ function Impacto({ i }: { i: MetricasImpacto | undefined }) {
       </Dl>
       <DiferencaCustoLiquido d={i.diferencaCustoLiquidoVsMelhor} />
       {i.projecaoAnual ? (
-        <div className="space-y-1 rounded-md bg-muted p-2" data-testid="projecao-anual">
+        <div className="space-y-1 rounded-sm bg-muted p-2" data-testid="projecao-anual">
           <p className="text-xs font-semibold">{i.projecaoAnual.rotulo}</p>
           <Dl>
             <Par rotulo="Fator (volume anual ÷ valor da cotação)">{i.fatorProjecao === null || i.fatorProjecao === undefined ? "—" : ehIndeterminado(i.fatorProjecao) ? <Indeterminado /> : <span className="num">× {numero(i.fatorProjecao)}</span>}</Par>
@@ -373,7 +372,7 @@ function SituacaoFiscal({ p }: { p: ResultadoProposta }) {
         </Painel>
       ) : null}
       {v ? (
-        <div className="space-y-1 rounded-md border border-border bg-muted/40 p-2 text-sm" data-testid="verificacao-comprador">
+        <div className="space-y-1 rounded-sm border border-border bg-muted/40 p-2.5 text-sm" data-testid="verificacao-comprador">
           <Chip tone="info" className="max-w-full whitespace-normal">
             {v.rotulo}
           </Chip>
@@ -452,7 +451,7 @@ function Classificacao({
       {onDecidir ? (
         <DecisaoCompradorControle p={p} enviando={!!enviando} erro={erro ?? null} onDecidir={onDecidir} />
       ) : (
-        <div className="space-y-1 rounded-md border border-border bg-muted/30 p-2 text-sm" data-testid="decisao-estatica">
+        <div className="space-y-1 rounded-sm border border-border bg-muted/30 p-2.5 text-sm" data-testid="decisao-estatica">
           <p className="text-xs font-semibold">Decisão do comprador</p>
           {d ? (
             <>
@@ -488,31 +487,27 @@ export function AnaliseFornecedor({
   erro?: ErroDecisao | null;
 }) {
   return (
-    <Card size="sm" data-testid={`analise-${p.indice + 1}`}>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-          <span className="[overflow-wrap:anywhere]">
-            #{p.indice + 1} {p.fornecedor}
-          </span>
-          <span className="text-xs font-normal text-muted-foreground">
-            {rotuloRegime(p.regime)} · {p.uf}
-          </span>
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="grid items-start gap-3 lg:grid-cols-2">
-          <CreditoPorRegime c={p.comparacaoRegime} />
-          <Impacto i={p.impacto} />
-          {p.simulacaoHibrida ? (
-            <div className="lg:col-span-2">
-              <SimplesHibrido p={p} s={p.simulacaoHibrida} unitarios={unitarios} onPreencherPrecos={onPreencherPrecos} />
-            </div>
-          ) : null}
-          <SituacaoFiscal p={p} />
-          <Classificacao p={p} onDecidir={onDecidir} enviando={enviando} erro={erro} />
-        </div>
-      </CardContent>
-    </Card>
+    <article className="min-w-0 space-y-3" data-testid={`analise-${p.indice + 1}`}>
+      <h4 className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-base font-semibold">
+        <span className="[overflow-wrap:anywhere]">
+          #{p.indice + 1} {p.fornecedor}
+        </span>
+        <span className="text-xs font-normal text-muted-foreground">
+          {rotuloRegime(p.regime)} · {p.uf}
+        </span>
+      </h4>
+      <div className="grid items-start gap-3 lg:grid-cols-2">
+        <CreditoPorRegime c={p.comparacaoRegime} />
+        <Impacto i={p.impacto} />
+        {p.simulacaoHibrida ? (
+          <div className="lg:col-span-2">
+            <SimplesHibrido p={p} s={p.simulacaoHibrida} unitarios={unitarios} onPreencherPrecos={onPreencherPrecos} />
+          </div>
+        ) : null}
+        <SituacaoFiscal p={p} />
+        <Classificacao p={p} onDecidir={onDecidir} enviando={enviando} erro={erro} />
+      </div>
+    </article>
   );
 }
 

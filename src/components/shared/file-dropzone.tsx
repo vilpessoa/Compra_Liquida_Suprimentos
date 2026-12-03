@@ -1,10 +1,10 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { FileUp } from "lucide-react";
+import { FileUp, FileCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-/** Área de arrastar-e-soltar com <input type=file> real (acessível por teclado). */
+/** Área única de arrastar-e-soltar. O <input type=file> real cobre a área toda (clique, teclado e leitor de tela). */
 export function FileDropzone({
   accept,
   onFile,
@@ -12,6 +12,7 @@ export function FileDropzone({
   titulo,
   descricao,
   arquivo,
+  className,
 }: {
   accept: string;
   onFile: (f: File) => void;
@@ -19,11 +20,11 @@ export function FileDropzone({
   titulo: string;
   descricao: string;
   arquivo?: string | null;
+  className?: string;
 }) {
   const id = useId();
   const ref = useRef<HTMLInputElement>(null);
   const [sobre, setSobre] = useState(false);
-  const aceitas = accept.split(",").map((s) => s.trim().toLowerCase());
 
   function receber(f: File | undefined) {
     if (!f) return;
@@ -32,7 +33,8 @@ export function FileDropzone({
   }
 
   return (
-    <div
+    <label
+      htmlFor={id}
       onDragOver={(e) => {
         e.preventDefault();
         if (!disabled) setSobre(true);
@@ -42,31 +44,21 @@ export function FileDropzone({
         e.preventDefault();
         setSobre(false);
         if (disabled) return;
-        const f = e.dataTransfer.files?.[0];
-        if (f && aceitas.some((ext) => f.name.toLowerCase().endsWith(ext))) receber(f);
-        else if (f) receber(f); // a validação do formato é feita pelo chamador/servidor com mensagem própria
+        // A validação do formato é feita pelo chamador/servidor, com mensagem própria.
+        receber(e.dataTransfer.files?.[0]);
       }}
       className={cn(
-        "flex flex-col items-center gap-2 rounded-lg border-2 border-dashed border-input bg-muted/40 p-5 text-center transition-colors",
-        sobre && "border-ring bg-accent",
-        disabled && "opacity-60",
+        "flex min-h-44 cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed border-input bg-card px-5 py-8 text-center transition-[background-color,border-color,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-primary hover:bg-accent active:scale-[0.99] has-[:focus-visible]:border-primary has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/30",
+        sobre && "border-primary bg-accent",
+        disabled && "pointer-events-none opacity-60",
+        className,
       )}
     >
-      <FileUp className="size-6 text-muted-foreground" aria-hidden />
-      <label htmlFor={id} className="cursor-pointer text-sm font-semibold text-primary underline-offset-4 hover:underline focus-within:underline">
-        {titulo}
-      </label>
-      <input
-        ref={ref}
-        id={id}
-        type="file"
-        accept={accept}
-        disabled={disabled}
-        onChange={(e) => receber(e.target.files?.[0])}
-        className="sr-only"
-      />
-      <p className="text-xs text-muted-foreground">{descricao}</p>
-      {arquivo ? <p className="max-w-full truncate text-sm font-medium [overflow-wrap:anywhere]">Arquivo: {arquivo}</p> : null}
-    </div>
+      {arquivo ? <FileCheck className="size-7 text-primary" aria-hidden /> : <FileUp className="size-7 text-primary" aria-hidden />}
+      <span className="font-heading text-2xl leading-tight tracking-[-0.01em] text-navy">{titulo}</span>
+      <span className="text-sm text-muted-foreground">{descricao}</span>
+      {arquivo ? <span className="max-w-full truncate rounded-sm bg-muted px-2 py-1 text-sm font-medium [overflow-wrap:anywhere]">Arquivo: {arquivo}</span> : null}
+      <input ref={ref} id={id} type="file" accept={accept} disabled={disabled} onChange={(e) => receber(e.target.files?.[0])} className="sr-only" />
+    </label>
   );
 }

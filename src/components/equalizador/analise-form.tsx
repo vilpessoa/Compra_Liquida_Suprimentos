@@ -1,6 +1,7 @@
 "use client";
 
 import { Input } from "@/components/ui/input";
+import { mascaraCnpj } from "@/components/shared/format";
 import { Field } from "@/components/shared/field";
 import { NativeSelect } from "@/components/shared/native-select";
 import { Recolhivel } from "@/components/shared/recolhivel";
@@ -18,30 +19,36 @@ export function AnaliseFornecedorForm({
   erros,
   prefixoErro,
   onChange,
+  onCnpj,
 }: {
   id: string;
   proposta: PropostaForm;
   erros: Erros;
   prefixoErro: string;
   onChange: (fn: (a: AnaliseForm) => AnaliseForm) => void;
+  onCnpj: (v: string) => void;
 }) {
   const a = proposta.analise;
   const e = (campo: string) => erros[`${prefixoErro}.${campo}`] ?? null;
   const simples = proposta.regime === "SIMPLES_NACIONAL";
   const set = <K extends keyof AnaliseForm>(k: K, v: AnaliseForm[K]) => onChange((x) => ({ ...x, [k]: v }));
-  const CAMPOS = ["volumeAnualEstimado", "criticidade", "simularHibrido", "precoRenegociadoHibrido"];
+  const CAMPOS = ["volumeAnualEstimado", "criticidade", "simularHibrido", "precoRenegociadoHibrido", "cnpj"];
   const temErro = Object.keys(erros).some(
     (k) => k.startsWith(`${prefixoErro}.`) && (CAMPOS.includes(k.slice(prefixoErro.length + 1)) || k.includes(".verif.") || k.endsWith(".precoHibrido")),
   );
-  const preenchidos = [a.volume.trim() !== "", a.criticidade !== "", a.simularHibrido, a.verifFonte.trim() !== ""].filter(Boolean).length;
+  const preenchidos = [proposta.cnpj.trim() !== "", a.volume.trim() !== "", a.criticidade !== "", a.simularHibrido, a.verifFonte.trim() !== ""].filter(Boolean).length;
 
   return (
     <Recolhivel
-      titulo="Análise do fornecedor"
-      resumo={preenchidos > 0 ? `${preenchidos} campo(s) opcional(is) preenchido(s)` : "Opcional: volume, criticidade, Simples híbrido e verificação fiscal"}
+      titulo="Opções avançadas"
+      resumo={preenchidos > 0 ? `${preenchidos} campo(s) opcional(is) preenchido(s)` : "CNPJ, volume anual, criticidade, Simples híbrido e verificação fiscal"}
       abrirSe={temErro}
       testId={`analise-form-${id}`}
     >
+      <Field id={`${id}-cnpj`} label="CNPJ do fornecedor (opcional)" error={e("cnpj")}>
+        <Input id={`${id}-cnpj`} inputMode="numeric" autoComplete="off" placeholder="00.000.000/0000-00" className="num" value={proposta.cnpj} aria-invalid={e("cnpj") ? true : undefined} onChange={(ev) => onCnpj(mascaraCnpj(ev.target.value))} />
+      </Field>
+
       <Field
         id={`${id}-vol`}
         label="Volume anual estimado (R$)"
@@ -63,11 +70,11 @@ export function AnaliseFornecedorForm({
       </Field>
 
       {simples ? (
-        <div className="space-y-3 rounded-md border border-warning-border bg-warning-soft/60 p-3">
-          <label className="flex min-h-9 cursor-pointer items-start gap-2 text-sm font-medium">
+        <div className="space-y-3 rounded-sm border border-warning-border border-l-[3px] border-l-warning bg-warning-soft p-3">
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
             <input
               type="checkbox"
-              className="mt-0.5 size-4 shrink-0 accent-[var(--primary)]"
+              className="size-[18px] shrink-0 accent-[var(--primary)]"
               checked={a.simularHibrido}
               aria-describedby={`${id}-hib-hint`}
               onChange={(ev) => set("simularHibrido", ev.target.checked)}
@@ -114,13 +121,13 @@ export function AnaliseFornecedorForm({
         </div>
       ) : null}
 
-      <fieldset className="space-y-3 rounded-md border border-border p-3">
+      <fieldset className="space-y-3 rounded-sm border border-border p-4">
         <legend className="px-1 text-sm font-semibold">Verificação fiscal feita pelo comprador (opcional)</legend>
         <p className="text-xs leading-snug text-muted-foreground">
           Registro de uma consulta que você fez fora do portal (por exemplo, certidão ou consulta ao Simples). <strong>Não é verificada pelo portal</strong>: é apenas
           reproduzida no resultado e no parecer e não altera nenhum cálculo.
         </p>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field id={`${id}-vf`} label="Fonte da verificação" error={e("verif.fonte")}>
             <Input id={`${id}-vf`} autoComplete="off" value={a.verifFonte} aria-invalid={e("verif.fonte") ? true : undefined} onChange={(ev) => set("verifFonte", ev.target.value)} />
           </Field>
@@ -140,7 +147,7 @@ export function RegraClassificacaoForm({ regra, erros, onChange }: { regra: Regr
   return (
     <Recolhivel
       titulo="Regra de classificação (política de compras)"
-      resumo={preenchida ? "Regra configurada" : "Opcional: sem regra, o portal não sugere classificação"}
+      resumo={preenchida ? "Opção avançada · regra configurada" : "Opção avançada · sem regra, o portal não sugere classificação"}
       abrirSe={temErro}
       testId="regra-classificacao"
     >
@@ -149,7 +156,7 @@ export function RegraClassificacaoForm({ regra, erros, onChange }: { regra: Regr
         classificação; você ainda pode registrar sua decisão manualmente. <strong>Substituir nunca é sugerido automaticamente</strong>: só existe como decisão sua,
         com justificativa.
       </p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         <Field
           id="regra-pct"
           label="Limite de diferença de custo líquido vs. melhor proposta (%)"
@@ -172,10 +179,10 @@ export function RegraClassificacaoForm({ regra, erros, onChange }: { regra: Regr
         <p className="text-xs text-muted-foreground">Fornecedor com uma destas criticidades e custo líquido acima da melhor proposta (diferença maior que zero) é sugerido para negociação.</p>
         <div className="flex flex-wrap gap-x-5 gap-y-1">
           {CRITICIDADES.map((c) => (
-            <label key={c} className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+            <label key={c} className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm">
               <input
                 type="checkbox"
-                className="size-4 accent-[var(--primary)]"
+                className="size-[18px] accent-[var(--primary)]"
                 checked={regra.criticidades.includes(c)}
                 onChange={(ev) => onChange((r) => ({ ...r, criticidades: ev.target.checked ? [...r.criticidades, c] : r.criticidades.filter((x) => x !== c) }))}
               />

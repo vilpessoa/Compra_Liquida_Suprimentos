@@ -82,12 +82,12 @@ export function AliquotasNominaisFields({
   erros: ErrosAliquotas;
 }) {
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       {chaves.map((k) => {
         const r = ROTULOS[k];
         const obrig = obrigatorias.includes(k);
         return (
-          <fieldset key={k} className="min-w-0 space-y-3 rounded-lg border border-border bg-card p-3">
+          <fieldset key={k} className="min-w-0 space-y-3 rounded-sm border border-border bg-card p-4">
             <legend className="px-1 text-sm font-semibold">
               {r.titulo}
               {obrig ? null : <span className="ml-1 text-xs font-normal text-muted-foreground">(se aplicável)</span>}

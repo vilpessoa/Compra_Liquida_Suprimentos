@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { apiGet, mensagemDeErro } from "@/components/shared/api";
 import type { ClassificacaoTributaria, ClassificacoesResponse } from "@/components/shared/api-types";
 import { NativeSelect } from "@/components/shared/native-select";
+import { Recolhivel } from "@/components/shared/recolhivel";
 import { Chip, Painel } from "@/components/shared/tone";
 import { percentual } from "@/components/shared/format";
 
@@ -116,7 +117,11 @@ export function ClassificacaoSelect({
         ))}
       </NativeSelect>
       {est.opcoes.length === 1 ? <p className="text-xs text-muted-foreground">Única opção oficial para este NCM/NBS na data: selecionada automaticamente.</p> : null}
-      {sel ? <DetalheClassificacao c={sel} /> : null}
+      {sel ? (
+        <Recolhivel titulo="Ver detalhes da classificação" resumo={`CST ${sel.cst} · cClassTrib ${sel.cClassTrib}`} className="border-t-0">
+          <DetalheClassificacao c={sel} />
+        </Recolhivel>
+      ) : null}
     </div>
   );
 }
@@ -129,7 +134,7 @@ export function DetalheClassificacao({ c }: { c: ClassificacaoTributaria }) {
     ["IBS Mun", c.percentuaisReducao.ibsMun],
   ] as const;
   return (
-    <div className="space-y-1.5 rounded-md border border-border bg-muted/50 p-2 text-xs leading-snug" data-testid="detalhe-classificacao">
+    <div className="space-y-1.5 rounded-sm border border-border bg-muted/50 p-3 text-xs leading-snug" data-testid="detalhe-classificacao">
       <p className="[overflow-wrap:anywhere]">
         <span className="font-semibold">CST {c.cst}</span> · cClassTrib {c.cClassTrib} — {c.descricao}
       </p>

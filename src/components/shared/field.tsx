@@ -21,7 +21,7 @@ export function Field({
 }) {
   return (
     <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
-      <Label htmlFor={id} className="leading-snug">
+      <Label htmlFor={id} className="text-[0.8125rem] leading-snug font-medium text-foreground">
         <span>
           {label}
           {required ? (

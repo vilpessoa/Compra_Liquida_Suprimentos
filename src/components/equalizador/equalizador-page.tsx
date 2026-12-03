@@ -4,13 +4,15 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Calculator, FileText, Loader2, Plus } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { DecisaoComprador } from "@/lib/procurement/tipos";
 import { ApiError, apiGet, apiPostJson, mensagemDeErro } from "@/components/shared/api";
 import type { UfsResponse, Uf } from "@/components/shared/api-types";
 import type { ErrosAliquotas } from "@/components/shared/aliquotas-nominais";
 import { dataHoraBr } from "@/components/shared/format";
+import { Etapa, Progresso } from "@/components/shared/etapa";
+import { rolarPara } from "@/components/shared/motion";
 import { PageTitle } from "@/components/shared/page-title";
+import { Recolhivel } from "@/components/shared/recolhivel";
 import { gravarSessao, lerSessao } from "@/components/shared/session";
 import { Painel } from "@/components/shared/tone";
 import { cn } from "@/lib/utils";
@@ -36,7 +38,7 @@ import {
 } from "./estado";
 import { ImportarProposta, type DadosImportados } from "./importar-proposta";
 import { PropostaCard } from "./proposta-card";
-import { DetalheItens, RankingCard, ResumoCompra, StatusProposta, TabelaComparativa } from "./resultado";
+import { DetalheItens, RankingCard, ResumoCompra, StatusProposta, TabelaComparativa, temPendencia } from "./resultado";
 
 const COLUNAS: Record<number, string> = { 1: "", 2: "lg:grid-cols-2", 3: "lg:grid-cols-2 xl:grid-cols-3" };
 
@@ -156,7 +158,7 @@ export function EqualizadorPage() {
     if (!v.entrada) {
       const n = Object.keys(v.erros).length + Object.keys(v.errosAliquotas).length;
       setErroGeral(`Corrija ${n} campo(s) destacado(s) antes de calcular.`);
-      requestAnimationFrame(() => document.querySelector('[role="alert"][id$="-erro"]')?.scrollIntoView({ block: "center", behavior: "smooth" }));
+      requestAnimationFrame(() => rolarPara(document.querySelector('[role="alert"][id$="-erro"]'), "center"));
       return;
     }
     setCalculando(true);
@@ -164,7 +166,7 @@ export function EqualizadorPage() {
       const resposta = await apiPostJson<NonNullable<SessaoEqualizador["resultado"]>["resposta"]>("/api/equalizar", v.entrada);
       setResultado({ entrada: v.entrada, resposta, emitidoEm: new Date().toISOString() });
       setInstantaneo(assinaturaForm(form));
-      requestAnimationFrame(() => areaResultado.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      requestAnimationFrame(() => rolarPara(areaResultado.current, "start"));
     } catch (e) {
       const novos: Erros = {};
       const aliq: ErrosAliquotas = {};
@@ -232,122 +234,145 @@ export function EqualizadorPage() {
   }
 
   const n = form.propostas.length;
+  const c = form.compra;
+  const compraCompleta = c.data !== "" && c.regime !== "" && c.uf !== "" && c.municipio !== "";
+  const etapa = resultado && !desatualizado ? 3 : compraCompleta ? 2 : 1;
+  const comPendencia = resultado ? resultado.resposta.propostas.filter(temPendencia) : [];
 
   return (
-    <div className="space-y-6">
-      <PageTitle titulo="Equalizador de Propostas">
-        Compare até 3 propostas pelo Custo Líquido Real: valor da operação mais CBS/IBS/IS, menos o Crédito Recuperável. Os valores vêm do motor oficial da Receita
-        Federal; o portal não calcula tributos e não preenche nada por você.
+    <div>
+      <PageTitle titulo="Equalizador de propostas">
+        Compare até 3 propostas pelo custo líquido real: valor da operação mais CBS/IBS/IS, menos o crédito recuperável. Os valores vêm do motor oficial da Receita Federal; o
+        portal não calcula tributos nem preenche nada por você.
       </PageTitle>
 
-      <CompraFormBloco form={form} ufs={ufs} erroUfs={erroUfs} erros={erros} errosAliquotas={errosAliquotas} onChange={(fn) => alterarForm((f) => ({ ...f, compra: fn(f.compra) }))} />
+      <Progresso
+        etapas={[
+          { id: "etapa-compra", rotulo: "Dados da compra" },
+          { id: "etapa-propostas", rotulo: "Propostas" },
+          { id: "etapa-resultado", rotulo: "Resultado" },
+        ]}
+        atual={etapa}
+      />
 
-      <RegraClassificacaoForm regra={form.regra} erros={erros} onChange={(fn) => alterarForm((f) => ({ ...f, regra: fn(f.regra) }))} />
+      <div className="space-y-14 md:space-y-20">
+        <Etapa n={1} id="etapa-compra" titulo="Dados da compra" descricao="Quando, quem compra e para onde vai: o destino define o local de incidência do IBS." atual={etapa === 1}>
+          <CompraFormBloco form={form} ufs={ufs} erroUfs={erroUfs} erros={erros} errosAliquotas={errosAliquotas} onChange={(fn) => alterarForm((f) => ({ ...f, compra: fn(f.compra) }))} />
+        </Etapa>
 
-      <ImportarProposta data={form.compra.data} numPropostas={n} ufs={ufs} onAplicar={aplicarImportacao} />
-
-      <section aria-labelledby="propostas-titulo" className="space-y-3">
-        <h2 id="propostas-titulo" className="text-lg font-semibold text-navy">
-          Propostas
-        </h2>
-        <div className={cn("grid items-start gap-4", COLUNAS[n])}>
-          {form.propostas.map((p, i) => (
-            <PropostaCard
-              key={p.key}
-              indice={i}
-              proposta={p}
-              ufs={ufs}
-              erros={erros}
-              data={form.compra.data}
-              podeRemover={n > 1}
-              podeReplicar={i > 0}
-              onChange={(fn) => atualizarProposta(i, fn)}
-              onRemover={() => alterarForm((f) => ({ ...f, propostas: f.propostas.filter((_, k) => k !== i) }))}
-              onReplicarDaPrimeira={() => replicarDaPrimeira(i)}
-            />
-          ))}
-        </div>
-        {n < MAX_PROPOSTAS ? (
-          <Button type="button" variant="outline" onClick={() => alterarForm((f) => ({ ...f, propostas: [...f.propostas, propostaVazia()] }))}>
-            <Plus aria-hidden /> Adicionar proposta ({n}/{MAX_PROPOSTAS})
-          </Button>
-        ) : null}
-      </section>
-
-      <div className="space-y-3">
-        {erroGeral ? (
-          <Painel tone="danger" role="alert" titulo="Não foi possível calcular">
-            <p data-testid="erro-geral">{erroGeral}</p>
-          </Painel>
-        ) : null}
-        <Button type="button" size="lg" className="h-10 px-4 text-base" onClick={calcular} disabled={calculando} data-testid="calcular">
-          {calculando ? <Loader2 className="animate-spin" aria-hidden /> : <Calculator aria-hidden />}
-          {calculando ? "Calculando…" : "Calcular e equalizar propostas"}
-        </Button>
-      </div>
-
-      {resultado ? (
-        <section ref={areaResultado} aria-labelledby="resultado-titulo" className="scroll-mt-4 space-y-4" data-testid="resultado">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="resultado-titulo" className="text-lg font-semibold text-navy">
-              Resultado
-            </h2>
-            <Link href="/equalizador/parecer" className={cn(buttonVariants({ variant: "default" }), "h-9")} data-testid="exportar-parecer">
-              <FileText aria-hidden /> Exportar Parecer de Cotação
-            </Link>
-          </div>
-          {desatualizado ? (
-            <Painel tone="warn" role="status" titulo="Resultado desatualizado">
-              <p>Os dados da tela foram alterados depois deste cálculo. Calcule novamente antes de usar o resultado ou o parecer.</p>
-            </Painel>
-          ) : null}
-          <Card size="sm">
-            <CardHeader>
-              <CardTitle className="text-sm font-semibold">Dados da compra</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ResumoCompra
-                dataFatoGerador={resultado.resposta.dataFatoGerador}
-                regime={resultado.resposta.compradorRegime}
-                uf={resultado.resposta.compradorUf}
-                municipio={resultado.resposta.compradorMunicipioNome}
-                uso={resultado.resposta.finalidadeUsoConsumoPessoal}
+        <Etapa
+          n={2}
+          id="etapa-propostas"
+          titulo="Propostas"
+          descricao="Informe fornecedor, regime e itens de cada proposta. Itens equivalentes (mesmo NCM/NBS, quantidade e unidade) são o que torna a comparação possível."
+          atual={etapa === 2}
+          acao={<ImportarProposta data={form.compra.data} numPropostas={n} ufs={ufs} onAplicar={aplicarImportacao} />}
+        >
+          <div className={cn("grid items-start gap-5", COLUNAS[n])}>
+            {form.propostas.map((p, i) => (
+              <PropostaCard
+                key={p.key}
+                indice={i}
+                proposta={p}
+                ufs={ufs}
+                erros={erros}
+                data={form.compra.data}
+                podeRemover={n > 1}
+                podeReplicar={i > 0}
+                onChange={(fn) => atualizarProposta(i, fn)}
+                onRemover={() => alterarForm((f) => ({ ...f, propostas: f.propostas.filter((_, k) => k !== i) }))}
+                onReplicarDaPrimeira={() => replicarDaPrimeira(i)}
               />
-              <p className="mt-2 text-xs text-muted-foreground">Emitido em {dataHoraBr(resultado.emitidoEm)}</p>
-            </CardContent>
-          </Card>
-          <RankingCard ranking={resultado.resposta.ranking} propostas={resultado.resposta.propostas} />
-          <TabelaComparativa propostas={resultado.resposta.propostas} ranking={resultado.resposta.ranking} />
-          <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
-            {resultado.resposta.propostas.map((p) => (
-              <StatusProposta key={p.indice} p={p} />
             ))}
           </div>
-          <section aria-labelledby="analise-titulo" className="space-y-3" data-testid="analise-fornecedores">
-            <h3 id="analise-titulo" className="text-base font-semibold text-navy">
-              Análise do fornecedor
-            </h3>
-            {resultado.resposta.propostas.map((p) => (
-              <AnaliseFornecedor
-                key={p.indice}
-                p={p}
-                unitarios={resultado.entrada.propostas[p.indice]?.itens.map((it) => it.valorOperacao)}
-                onPreencherPrecos={(precos) => preencherPrecos(p.indice, precos)}
-                onDecidir={(d, j) => decidir(p.indice, d, j)} enviando={decidindo === p.indice} erro={errosDecisao[p.indice] ?? null} />
-            ))}
-          </section>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base font-semibold text-navy">Detalhe por item</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-5">
-              {resultado.resposta.propostas.map((p) => (
-                <DetalheItens key={p.indice} proposta={p} />
-              ))}
-            </CardContent>
-          </Card>
-        </section>
-      ) : null}
+          {n < MAX_PROPOSTAS ? (
+            <Button type="button" variant="outline" onClick={() => alterarForm((f) => ({ ...f, propostas: [...f.propostas, propostaVazia()] }))}>
+              <Plus aria-hidden /> Adicionar proposta ({n}/{MAX_PROPOSTAS})
+            </Button>
+          ) : null}
+
+          <RegraClassificacaoForm regra={form.regra} erros={erros} onChange={(fn) => alterarForm((f) => ({ ...f, regra: fn(f.regra) }))} />
+
+          <div className="space-y-3 border-t border-border pt-6">
+            {erroGeral ? (
+              <Painel tone="danger" role="alert" titulo="Não foi possível calcular">
+                <p data-testid="erro-geral">{erroGeral}</p>
+              </Painel>
+            ) : null}
+            <Button type="button" size="lg" className="w-full sm:w-auto sm:min-w-72" onClick={calcular} disabled={calculando} data-testid="calcular">
+              {calculando ? <Loader2 className="animate-spin" aria-hidden /> : <Calculator aria-hidden />}
+              {calculando ? "Calculando…" : "Calcular e equalizar propostas"}
+            </Button>
+          </div>
+        </Etapa>
+
+        {resultado ? (
+          <Etapa
+            n={3}
+            id="etapa-resultado"
+            titulo="Resultado"
+            atual={etapa === 3}
+            acao={
+              <Link href="/equalizador/parecer" className={cn(buttonVariants({ variant: "outline" }))} data-press data-testid="exportar-parecer">
+                <FileText aria-hidden /> Exportar Parecer de Cotação
+              </Link>
+            }
+          >
+            <div ref={areaResultado} className="scroll-mt-6 space-y-8" data-testid="resultado">
+              {desatualizado ? (
+                <Painel tone="warn" role="status" titulo="Resultado desatualizado">
+                  <p>Os dados da tela foram alterados depois deste cálculo. Calcule novamente antes de usar o resultado ou o parecer.</p>
+                </Painel>
+              ) : null}
+              <RankingCard ranking={resultado.resposta.ranking} propostas={resultado.resposta.propostas} />
+              <TabelaComparativa propostas={resultado.resposta.propostas} ranking={resultado.resposta.ranking} />
+              {comPendencia.length > 0 ? (
+                <section aria-labelledby="atencao-titulo" className="space-y-3">
+                  <h3 id="atencao-titulo">Pontos de atenção</h3>
+                  <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+                    {comPendencia.map((p) => (
+                      <StatusProposta key={p.indice} p={p} />
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+              <div className="space-y-0 border-b border-border">
+                <Recolhivel titulo="Análise de fornecedores" resumo="Crédito por regime, Simples híbrido, impacto anual, situação fiscal e decisão do comprador" testId="analise-fornecedores">
+                  <div className="space-y-8">
+                    {resultado.resposta.propostas.map((p) => (
+                      <AnaliseFornecedor
+                        key={p.indice}
+                        p={p}
+                        unitarios={resultado.entrada.propostas[p.indice]?.itens.map((it) => it.valorOperacao)}
+                        onPreencherPrecos={(precos) => preencherPrecos(p.indice, precos)}
+                        onDecidir={(d, j) => decidir(p.indice, d, j)}
+                        enviando={decidindo === p.indice}
+                        erro={errosDecisao[p.indice] ?? null}
+                      />
+                    ))}
+                  </div>
+                </Recolhivel>
+                <Recolhivel titulo="Ver cálculo por item" resumo="Memória de cálculo oficial, flags de crédito e fundamentação legal" testId="detalhe-itens">
+                  <div className="space-y-6">
+                    {resultado.resposta.propostas.map((p) => (
+                      <DetalheItens key={p.indice} proposta={p} />
+                    ))}
+                  </div>
+                </Recolhivel>
+                <Recolhivel titulo="Dados da compra desta simulação" resumo={`Emitido em ${dataHoraBr(resultado.emitidoEm)}`}>
+                  <ResumoCompra
+                    dataFatoGerador={resultado.resposta.dataFatoGerador}
+                    regime={resultado.resposta.compradorRegime}
+                    uf={resultado.resposta.compradorUf}
+                    municipio={resultado.resposta.compradorMunicipioNome}
+                    uso={resultado.resposta.finalidadeUsoConsumoPessoal}
+                  />
+                </Recolhivel>
+              </div>
+            </div>
+          </Etapa>
+        ) : null}
+      </div>
     </div>
   );
 }

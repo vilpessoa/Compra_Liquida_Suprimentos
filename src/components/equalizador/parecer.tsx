@@ -18,7 +18,7 @@ const ROTULO_ALIQ: Record<string, string> = { cbs: "CBS", ibsUf: "IBS UF", ibsMu
 function Secao({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
     <section className="space-y-2">
-      <h2 className="border-b border-border pb-1 text-base font-semibold text-navy print:text-black">{titulo}</h2>
+      <h2 className="border-b border-border pb-1 font-heading text-[1.375rem] print:text-black">{titulo}</h2>
       {children}
     </section>
   );
@@ -49,7 +49,7 @@ export function ParecerCotacao() {
   const aliq = entrada.aliquotasNominaisInformadas;
 
   return (
-    <article className="print-sheet mx-auto max-w-[210mm] space-y-5 rounded-lg border border-border bg-card p-5 shadow-sm md:p-8" data-testid="parecer">
+    <article className="print-sheet mx-auto max-w-[210mm] space-y-6 rounded-sm border border-border bg-card p-5 md:p-10" data-testid="parecer">
       <div className="no-print flex flex-wrap gap-2">
         <Button type="button" onClick={() => window.print()} data-testid="imprimir">
           <Printer aria-hidden /> Imprimir / salvar em PDF
@@ -60,8 +60,8 @@ export function ParecerCotacao() {
       </div>
 
       <header className="space-y-1 border-b-2 border-navy pb-3 print:border-black">
-        <p className="text-xs font-semibold tracking-wide text-muted-foreground">COMPRA LÍQUIDA — INTELIGÊNCIA TRIBUTÁRIA PARA SUPRIMENTOS</p>
-        <h1 className="text-2xl font-semibold text-navy print:text-black">Parecer de Cotação</h1>
+        <p className="text-xs font-medium tracking-[0.02em] text-muted-foreground">Compra Líquida — Inteligência Tributária para Suprimentos</p>
+        <h1 className="print:text-black">Parecer de Cotação</h1>
         <p className="text-sm">Emitido em {dataHoraBr(emitidoEm)}</p>
       </header>
 
@@ -81,7 +81,7 @@ export function ParecerCotacao() {
           uso={resposta.finalidadeUsoConsumoPessoal}
         />
         {aliq && Object.keys(aliq).length > 0 ? (
-          <div className="space-y-1 rounded-md border border-warning-border bg-warning-soft p-2 text-sm avoid-break">
+          <div className="space-y-1 rounded-sm border border-warning-border bg-warning-soft p-2.5 text-sm avoid-break">
             <p className="font-semibold">Alíquota informada pelo usuário (ADR-005) — a base oficial não contém alíquotas pós-2026</p>
             <ul className="list-disc pl-4">
               {Object.entries(aliq).map(([k, v]) => (
@@ -97,7 +97,7 @@ export function ParecerCotacao() {
       <Secao titulo="2. Propostas analisadas">
         <div className="space-y-2">
           {entrada.propostas.map((p, i) => (
-            <div key={i} className="rounded-md border border-border p-2 text-sm avoid-break">
+            <div key={i} className="rounded-sm border border-border p-2.5 text-sm avoid-break">
               <p className="font-semibold [overflow-wrap:anywhere]">
                 #{i + 1} {p.fornecedor}
               </p>
@@ -127,7 +127,7 @@ export function ParecerCotacao() {
       </Secao>
 
       <Secao titulo="4. Comparativo de Custo Líquido Real">
-        <TabelaComparativa propostas={resposta.propostas} ranking={resposta.ranking} />
+        <TabelaComparativa propostas={resposta.propostas} ranking={resposta.ranking} completa />
       </Secao>
 
       <Secao titulo="5. Status, ressalvas e indeterminações">
@@ -139,7 +139,7 @@ export function ParecerCotacao() {
       </Secao>
 
       <Secao titulo="6. Análise de fornecedores">
-        <div className="space-y-1 rounded-md border border-border p-2 avoid-break" data-testid="parecer-regra">
+        <div className="space-y-1 rounded-sm border border-border p-2.5 avoid-break" data-testid="parecer-regra">
           <h3 className="text-sm font-semibold">Regra de classificação aplicada (política de compras)</h3>
           <RegraEnviada regra={entrada.regraClassificacao} />
           <p className="text-[11px] text-muted-foreground">Substituir nunca é sugerido automaticamente: só consta como decisão do comprador, com justificativa.</p>

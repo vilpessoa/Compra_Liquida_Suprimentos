@@ -13,11 +13,11 @@ const CHIP: Record<Tone, string> = {
 };
 
 const PANEL: Record<Tone, string> = {
-  ok: "bg-success-soft text-foreground border-success-border",
-  danger: "bg-danger-soft text-foreground border-danger-border",
-  warn: "bg-warning-soft text-foreground border-warning-border",
-  info: "bg-accent text-foreground border-border",
-  neutral: "bg-muted text-foreground border-border",
+  ok: "bg-success-soft text-foreground border-success-border border-l-success",
+  danger: "bg-danger-soft text-foreground border-danger-border border-l-danger",
+  warn: "bg-warning-soft text-foreground border-warning-border border-l-warning",
+  info: "bg-accent text-foreground border-border border-l-primary",
+  neutral: "bg-muted text-foreground border-border border-l-muted-foreground",
 };
 
 const ICON_COLOR: Record<Tone, string> = {
@@ -32,7 +32,7 @@ export function Chip({ tone, children, className, ...rest }: { tone: Tone; child
   return (
     <span
       {...rest}
-      className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold leading-5", CHIP[tone], className)}
+      className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold leading-5 tracking-[0.02em]", CHIP[tone], className)}
     >
       {children}
     </span>
@@ -40,7 +40,7 @@ export function Chip({ tone, children, className, ...rest }: { tone: Tone; child
 }
 
 function IconeTom({ tone, className }: { tone: Tone; className?: string }) {
-  const c = cn("size-5 shrink-0", ICON_COLOR[tone], className);
+  const c = cn("size-[18px] shrink-0", ICON_COLOR[tone], className);
   if (tone === "ok") return <CheckCircle2 className={c} aria-hidden />;
   if (tone === "danger") return <OctagonAlert className={c} aria-hidden />;
   if (tone === "warn") return <AlertTriangle className={c} aria-hidden />;
@@ -62,7 +62,7 @@ export function Painel({
   role?: "alert" | "status";
 }) {
   return (
-    <div role={role} className={cn("flex gap-3 rounded-lg border p-3 text-sm", PANEL[tone], className)}>
+    <div role={role} className={cn("flex gap-3 rounded-sm border border-l-[3px] px-3.5 py-3 text-sm leading-relaxed", PANEL[tone], className)}>
       <IconeTom tone={tone} className="mt-0.5" />
       <div className="min-w-0 flex-1 space-y-1">
         {titulo ? <div className="font-semibold leading-snug">{titulo}</div> : null}

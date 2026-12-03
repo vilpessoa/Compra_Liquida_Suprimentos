@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/shared/field";
-import { mascaraCnpj } from "@/components/shared/format";
 import { NativeSelect } from "@/components/shared/native-select";
 import { Painel } from "@/components/shared/tone";
 import type { Uf } from "@/components/shared/api-types";
@@ -51,21 +50,18 @@ export function PropostaCard({
   return (
     <Card className="min-w-0" data-testid={`proposta-${indice + 1}`}>
       <CardHeader className="flex-row items-center justify-between gap-2">
-        <CardTitle className="text-base font-semibold text-navy">Proposta {indice + 1}</CardTitle>
+        <CardTitle>Proposta {indice + 1}</CardTitle>
         {podeRemover ? (
           <Button type="button" variant="ghost" size="sm" onClick={onRemover} aria-label={`Remover proposta ${indice + 1}`}>
             <Trash2 aria-hidden /> Remover
           </Button>
         ) : null}
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-5">
         <Field id={`${id}-forn`} label="Fornecedor" required error={e("fornecedor")}>
           <Input id={`${id}-forn`} autoComplete="off" value={proposta.fornecedor} aria-invalid={e("fornecedor") ? true : undefined} onChange={(ev) => set("fornecedor", ev.target.value)} />
         </Field>
-        <Field id={`${id}-cnpj`} label="CNPJ do fornecedor (opcional)" error={e("cnpj")}>
-          <Input id={`${id}-cnpj`} inputMode="numeric" autoComplete="off" placeholder="00.000.000/0000-00" value={proposta.cnpj} aria-invalid={e("cnpj") ? true : undefined} onChange={(ev) => set("cnpj", mascaraCnpj(ev.target.value))} />
-        </Field>
-        <div className="grid grid-cols-[6.5rem_1fr] gap-3">
+        <div className="grid grid-cols-[6.5rem_1fr] gap-4">
           <Field id={`${id}-uf`} label="UF" required error={e("uf")}>
             <NativeSelect id={`${id}-uf`} value={proposta.uf} aria-invalid={e("uf") ? true : undefined} onChange={(ev) => set("uf", ev.target.value)}>
               <option value="">—</option>
@@ -86,18 +82,18 @@ export function PropostaCard({
         </div>
 
         {simples ? (
-          <fieldset className="space-y-3 rounded-lg border border-warning-border bg-warning-soft/60 p-3">
+          <fieldset className="space-y-4 rounded-sm border border-warning-border border-l-[3px] border-l-warning bg-warning-soft p-4">
             <legend className="px-1 text-sm font-semibold">Alíquotas efetivas declaradas pelo fornecedor</legend>
             <p className="text-xs leading-snug">
               Obrigatórias para a proposta entrar no ranking (ADR-005). Sem elas o crédito é “não determinável — solicitar ao fornecedor” e a proposta fica
               INDETERMINADA, fora do ranking.
             </p>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-4">
               <Field id={`${id}-efcbs`} label="CBS efetiva (%)" error={e("ef.cbs")}>
-                <Input id={`${id}-efcbs`} inputMode="decimal" value={proposta.ef.cbs} aria-invalid={e("ef.cbs") ? true : undefined} onChange={(ev) => set("ef", { ...proposta.ef, cbs: ev.target.value })} />
+                <Input id={`${id}-efcbs`} inputMode="decimal" className="num" value={proposta.ef.cbs} aria-invalid={e("ef.cbs") ? true : undefined} onChange={(ev) => set("ef", { ...proposta.ef, cbs: ev.target.value })} />
               </Field>
               <Field id={`${id}-efibs`} label="IBS efetivo (%)" error={e("ef.ibs")}>
-                <Input id={`${id}-efibs`} inputMode="decimal" value={proposta.ef.ibs} aria-invalid={e("ef.ibs") ? true : undefined} onChange={(ev) => set("ef", { ...proposta.ef, ibs: ev.target.value })} />
+                <Input id={`${id}-efibs`} inputMode="decimal" className="num" value={proposta.ef.ibs} aria-invalid={e("ef.ibs") ? true : undefined} onChange={(ev) => set("ef", { ...proposta.ef, ibs: ev.target.value })} />
               </Field>
             </div>
             <Field id={`${id}-efref`} label="Referência da declaração" hint="Ex.: PGDAS-D do mês, número do recibo ou documento do fornecedor." error={e("ef.referencia")}>
@@ -106,9 +102,9 @@ export function PropostaCard({
           </fieldset>
         ) : null}
 
-        <div className="space-y-3">
+        <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold">Itens</h3>
+            <h3 className="font-sans text-sm font-semibold tracking-normal text-foreground">Itens</h3>
             {podeReplicar ? (
               confirmando ? (
                 <span className="flex flex-wrap items-center gap-2 text-xs" role="group" aria-label="Confirmar substituição dos itens">
@@ -162,7 +158,14 @@ export function PropostaCard({
           </Button>
         </div>
 
-        <AnaliseFornecedorForm id={id} proposta={proposta} erros={erros} prefixoErro={id} onChange={(fn) => onChange((p) => ({ ...p, analise: fn(p.analise) }))} />
+        <AnaliseFornecedorForm
+          id={id}
+          proposta={proposta}
+          erros={erros}
+          prefixoErro={id}
+          onChange={(fn) => onChange((p) => ({ ...p, analise: fn(p.analise) }))}
+          onCnpj={(v) => set("cnpj", v)}
+        />
       </CardContent>
     </Card>
   );

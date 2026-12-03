@@ -82,7 +82,7 @@ export function NcmCombobox({
 
   if (valor) {
     return (
-      <div className="flex min-w-0 items-start justify-between gap-2 rounded-lg border border-input bg-card p-2" id={id} data-testid="ncm-escolhido">
+      <div className="flex min-w-0 items-start justify-between gap-2 rounded-md border border-input bg-card py-2 pl-3 pr-2" id={id} data-testid="ncm-escolhido">
         <div className="min-w-0 text-sm">
           <Chip tone="info">{valor.tipo}</Chip> <span className="num font-semibold">{valor.codigo}</span>
           <p className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">{valor.descricao}</p>
@@ -97,7 +97,7 @@ export function NcmCombobox({
   return (
     <div ref={raiz} className="relative">
       <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
         <Input
           id={id}
           role="combobox"
@@ -109,7 +109,7 @@ export function NcmCombobox({
           autoComplete="off"
           disabled={!data}
           placeholder={data ? "Digite o código ou parte da descrição (mín. 2 caracteres)" : "Informe antes a data do fato gerador"}
-          className="h-9 pl-8"
+          className="pl-9"
           value={termo}
           onChange={(e) => {
             setTermo(e.target.value);
@@ -141,7 +141,7 @@ export function NcmCombobox({
           id={listId}
           role="listbox"
           aria-label="Resultados da busca de NCM/NBS"
-          className="absolute z-30 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-border bg-popover p-1 shadow-lg"
+          className="absolute z-30 mt-1 max-h-72 w-full overflow-auto rounded-md border border-border bg-popover p-1 shadow-[0_18px_40px_-18px_oklch(0.2_0.03_235/0.4)]"
         >
           {opcoes.length === 0 ? (
             <li role="presentation" className="px-2 py-2 text-sm text-muted-foreground">
@@ -159,7 +159,7 @@ export function NcmCombobox({
                   escolher(o);
                 }}
                 onMouseEnter={() => setAtiva(i)}
-                className={`cursor-pointer rounded-md px-2 py-1.5 text-sm ${i === ativa ? "bg-accent" : ""}`}
+                className={`min-h-11 cursor-pointer rounded-sm px-2.5 py-2 text-sm ${i === ativa ? "bg-accent" : ""}`}
               >
                 <span className="num font-semibold">{o.codigo}</span> <span className="text-xs text-muted-foreground">({o.tipo})</span>
                 <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">{o.descricao}</span>

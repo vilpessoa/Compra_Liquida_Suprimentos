@@ -1,6 +1,5 @@
 "use client";
 
-import { Info } from "lucide-react";
 import { useHealth } from "@/components/shared/use-health";
 
 const REPOS = [
@@ -11,37 +10,44 @@ const REPOS = [
 
 export function SiteFooter() {
   const h = useHealth();
-  let versao: string;
-  if (h.estado === "carregando") versao = "consultando versão da base e do motor…";
-  else if (h.estado === "erro") versao = `versão da base/motor indisponível (GET /api/health falhou: ${h.mensagem})`;
+  let base: string;
+  let motores: string | null = null;
+  if (h.estado === "carregando") base = "consultando versão da base e do motor…";
+  else if (h.estado === "erro") base = `versão da base/motor indisponível (GET /api/health falhou: ${h.mensagem})`;
   else {
     const p = h.dados.proveniencia;
-    versao = `base oficial ${p.fonte} @ ${p.versao} · fonte de dados: ${h.dados.adapters.dadosReferencia} · motor regime regular: ${h.dados.adapters.motorRegimeRegular} · motor Simples Nacional: ${h.dados.adapters.motorSimples}`;
+    base = `base oficial ${p.fonte} @ ${p.versao}`;
+    motores = `fonte de dados: ${h.dados.adapters.dadosReferencia} · motor regime regular: ${h.dados.adapters.motorRegimeRegular} · motor Simples Nacional: ${h.dados.adapters.motorSimples}`;
   }
   return (
-    <footer className="mt-10 border-t border-border bg-card text-sm text-muted-foreground">
-      <div className="mx-auto grid w-full max-w-[1400px] gap-3 px-4 py-5 md:px-6">
-        <p className="flex items-start gap-2 text-foreground">
-          <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-          <span>
-            Simulação e apoio à decisão: não substitui a apuração fiscal nem a consulta ao documento oficial. Nenhum dado é armazenado pelo portal —
-            arquivos e textos enviados são processados e descartados (a sessão do navegador guarda apenas o estado da tela, até fechar a aba).
+    <footer className="no-print mt-16 border-t border-border text-xs leading-relaxed text-muted-foreground print:hidden">
+      <div className="mx-auto w-full max-w-[1200px] px-4 py-4 md:px-8">
+        <p>
+          Simulação e apoio à decisão: não substitui a apuração fiscal. Nenhum dado é armazenado pelo portal.{" "}
+          <span data-testid="versao-base" className="[overflow-wrap:anywhere]">
+            Versão: {base}
           </span>
         </p>
-        <p>
-          Os cálculos seguem os repositórios públicos da Receita Federal, sob Licença MIT:{" "}
-          {REPOS.map((r, i) => (
-            <span key={r.nome}>
-              <a href={r.url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">
-                {r.nome}
-              </a>
-              {i < REPOS.length - 1 ? ", " : "."}
-            </span>
-          ))}
-        </p>
-        <p data-testid="versao-base" className="[overflow-wrap:anywhere]">
-          Versão: {versao}
-        </p>
+        <details className="group">
+          <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-primary underline-offset-4 hover:underline [&::-webkit-details-marker]:hidden">
+            Sobre os dados
+          </summary>
+          <div className="max-w-3xl space-y-2 pb-3">
+            <p>
+              Arquivos e textos enviados são processados e descartados; a sessão do navegador guarda apenas o estado da tela, até fechar a aba. Os cálculos seguem os
+              repositórios públicos da Receita Federal, sob Licença MIT:{" "}
+              {REPOS.map((r, i) => (
+                <span key={r.nome}>
+                  <a href={r.url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">
+                    {r.nome}
+                  </a>
+                  {i < REPOS.length - 1 ? ", " : "."}
+                </span>
+              ))}
+            </p>
+            {motores ? <p className="[overflow-wrap:anywhere]">{motores}</p> : null}
+          </div>
+        </details>
       </div>
     </footer>
   );

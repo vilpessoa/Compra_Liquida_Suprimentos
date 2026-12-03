@@ -41,7 +41,7 @@ export function DecisaoCompradorControle({
 
   return (
     <form
-      className="space-y-3 rounded-md border border-border bg-muted/30 p-3"
+      className="space-y-3 rounded-sm border border-border bg-muted/30 p-4"
       data-testid={`decisao-${p.indice + 1}`}
       onSubmit={(ev) => {
         ev.preventDefault();

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Loader2, Sparkles, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { apiGet, apiPostForm, apiPostJson, mensagemDeErro } from "@/components/shared/api";
@@ -53,6 +53,7 @@ export function ImportarProposta({
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
   const [destino, setDestino] = useState(0);
   const [aplicando, setAplicando] = useState(false);
+  const [aberto, setAberto] = useState(false);
 
   const linhas = useMemo<LinhaCampo[]>(() => {
     if (!resp) return [];
@@ -170,19 +171,22 @@ export function ImportarProposta({
   }
 
   return (
-    <Card data-testid="importar-proposta">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base font-semibold text-navy">
-          <Upload className="size-4" aria-hidden /> Importar Proposta
-        </CardTitle>
-        <CardDescription>
-          Cole o texto de um e-mail/proposta ou envie um arquivo. Nada é preenchido sozinho: você confirma cada campo antes de aplicar. Campos não encontrados ficam
-          vazios.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <>
+      <Button type="button" variant="ghost" onClick={() => setAberto(true)} data-testid="importar-abrir">
+        <Upload aria-hidden /> Importar de arquivo ou e-mail
+      </Button>
+      <Dialog open={aberto} onOpenChange={setAberto}>
+        <DialogContent className="sm:max-w-2xl" data-testid="importar-proposta">
+          <DialogHeader>
+            <DialogTitle>Importar proposta</DialogTitle>
+            <DialogDescription>
+              Cole o texto de um e-mail/proposta ou envie um arquivo. Nada é preenchido sozinho: você confirma cada campo antes de aplicar. Campos não encontrados ficam
+              vazios.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="min-w-0 space-y-4">
         <Tabs value={aba} onValueChange={(v) => setAba(String(v))}>
-          <TabsList>
+          <TabsList className="w-full justify-start">
             <TabsTrigger value="texto">Colar texto/e-mail</TabsTrigger>
             <TabsTrigger value="arquivo">Upload de arquivo</TabsTrigger>
           </TabsList>
@@ -253,16 +257,16 @@ export function ImportarProposta({
                     Limpar confirmações
                   </Button>
                 </div>
-                <ul className="divide-y divide-border rounded-lg border border-border" aria-label="Campos extraídos">
+                <ul className="divide-y divide-border rounded-sm border border-border" aria-label="Campos extraídos">
                   {linhas.map((l) => {
                     const vazio = l.campo.valor === null || l.campo.valor === "";
                     const cid = `imp-${l.id}`;
                     return (
-                      <li key={l.id} className="flex gap-3 p-2.5 text-sm">
+                      <li key={l.id} className="flex gap-3 px-3 py-2.5 text-sm">
                         <input
                           id={cid}
                           type="checkbox"
-                          className="mt-1 size-4 shrink-0 accent-[var(--primary)]"
+                          className="mt-1 size-[18px] shrink-0 accent-[var(--primary)]"
                           disabled={vazio}
                           checked={marcados.has(l.id)}
                           onChange={(e) => alternar(l.id, e.target.checked)}
@@ -293,7 +297,9 @@ export function ImportarProposta({
             )}
           </div>
         ) : null}
-      </CardContent>
-    </Card>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

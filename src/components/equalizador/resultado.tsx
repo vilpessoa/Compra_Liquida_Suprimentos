@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { AlertTriangle, Ban, Trophy } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Chip, Painel } from "@/components/shared/tone";
 import { dataBr, moeda, numero, textoOficial } from "@/components/shared/format";
@@ -24,72 +25,64 @@ export function citacaoInformada(origem: string): string | null {
 export function RankingCard({ ranking, propostas }: { ranking: Ranking; propostas: ResultadoProposta[] }) {
   if (!ranking.disponivel) {
     return (
-      <Card className="border-warning-border bg-warning-soft ring-warning-border" data-testid="ranking-indisponivel" role="status">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base font-semibold text-warning">
-            <Ban className="size-5" aria-hidden /> Não há “melhor opção” a indicar
-          </CardTitle>
-          <CardDescription className="text-foreground/80">
-            O portal só indica a Melhor Opção Financeira quando há ao menos duas propostas plenamente comparáveis (status OK).
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-1 text-sm">
-          <p className="font-medium">{ranking.motivo}</p>
-          <p className="text-xs text-muted-foreground">Código: {ranking.codigo}</p>
-        </CardContent>
-      </Card>
+      <section className="rounded-sm border border-warning-border border-l-4 border-l-warning bg-warning-soft px-5 py-5 md:px-7 md:py-6" data-testid="ranking-indisponivel" role="status">
+        <p className="flex items-center gap-2 text-xs font-medium tracking-[0.02em] text-warning">
+          <Ban className="size-4" aria-hidden /> Sem melhor opção
+        </p>
+        <p className="mt-1 font-heading text-[1.75rem] leading-tight tracking-[-0.015em] text-navy md:text-[2.25rem]">Não há “melhor opção” a indicar</p>
+        <p className="mt-2 max-w-2xl text-base font-medium [overflow-wrap:anywhere]">{ranking.motivo}</p>
+        <p className="mt-2 text-xs text-muted-foreground">
+          O portal só indica a Melhor Opção Financeira quando há ao menos duas propostas plenamente comparáveis (status OK). Código: {ranking.codigo}
+        </p>
+      </section>
     );
   }
   const nomes = ranking.melhores.map((i) => `#${i + 1} ${propostas[i]?.fornecedor ?? ""}`);
   const melhor = ranking.posicoes[0];
   return (
-    <Card className="border-success-border bg-success-soft ring-success-border" data-testid="ranking-disponivel">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base font-semibold text-success">
-          <Trophy className="size-5" aria-hidden /> Melhor Opção Financeira (Menor Custo Líquido)
-        </CardTitle>
-        <CardDescription className="text-foreground/80">
-          Comparação entre propostas com status OK e exatamente o mesmo conjunto de itens (NCM/NBS, quantidade e unidade).
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3 text-sm">
-        <p className="text-lg font-semibold [overflow-wrap:anywhere]">{ranking.empateNoPrimeiro ? `Empate no menor Custo Líquido: ${nomes.join(" e ")}` : nomes[0]}</p>
-        <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
-          <div>
-            <dt className="text-xs text-muted-foreground">Custo Líquido Efetivo</dt>
-            <dd className="num text-base font-semibold">{moeda(melhor.custoLiquido)}</dd>
-          </div>
-          <div>
-            <dt className="text-xs text-muted-foreground">Saving Tributário (melhor × pior proposta comparável)</dt>
-            <dd className="num text-base font-semibold text-success">{moeda(ranking.savingMelhorVsPior)}</dd>
-          </div>
-        </dl>
-        <ol className="space-y-1 text-sm" aria-label="Classificação das propostas">
-          {ranking.posicoes.map((p) => (
-            <li key={p.indice} className="flex flex-wrap items-baseline gap-x-2">
-              <span className="font-semibold">{p.posicao}º</span>
-              <span className="[overflow-wrap:anywhere]">
-                #{p.indice + 1} {p.fornecedor}
-              </span>
-              <span className="num">— {moeda(p.custoLiquido)}</span>
-              {p.empate ? <Chip tone="info">empate</Chip> : null}
-            </li>
-          ))}
-        </ol>
-        {ranking.excluidas.length > 0 ? (
-          <div className="rounded-md border border-warning-border bg-warning-soft p-2 text-xs">
-            <p className="font-semibold text-warning">Propostas fora do ranking</p>
-            <ul className="list-disc pl-4">
-              {ranking.excluidas.map((e) => (
-                <li key={e.indice}>
-                  #{e.indice + 1} {propostas[e.indice]?.fornecedor}: {e.motivo}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-      </CardContent>
-    </Card>
+    <section className="rounded-sm border border-success-border border-l-4 border-l-success bg-success-soft px-5 py-5 md:px-7 md:py-6" data-testid="ranking-disponivel">
+      <p className="flex items-center gap-2 text-xs font-medium tracking-[0.02em] text-success">
+        <Trophy className="size-4" aria-hidden /> Melhor opção financeira · menor custo líquido
+      </p>
+      <p className="mt-1 font-heading text-[1.875rem] leading-tight tracking-[-0.02em] text-navy [overflow-wrap:anywhere] md:text-[2.5rem]">
+        {ranking.empateNoPrimeiro ? `Empate: ${nomes.join(" e ")}` : nomes[0]}
+      </p>
+      <dl className="mt-5 grid gap-x-10 gap-y-4 sm:grid-cols-2">
+        <div>
+          <dt className="text-xs font-medium text-muted-foreground">Custo líquido efetivo</dt>
+          <dd className="num-display text-[2rem] leading-tight md:text-[2.5rem]">{moeda(melhor.custoLiquido)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-medium text-muted-foreground">Saving tributário · melhor × pior proposta comparável</dt>
+          <dd className="num-display text-[2rem] leading-tight text-success md:text-[2.5rem]">{moeda(ranking.savingMelhorVsPior)}</dd>
+        </div>
+      </dl>
+      <ol className="mt-5 space-y-1 border-t border-success-border pt-3 text-sm" aria-label="Classificação das propostas">
+        {ranking.posicoes.map((p) => (
+          <li key={p.indice} className="flex flex-wrap items-baseline gap-x-2">
+            <span className="num w-6 font-semibold">{p.posicao}º</span>
+            <span className="[overflow-wrap:anywhere]">
+              #{p.indice + 1} {p.fornecedor}
+            </span>
+            <span className="num">· {moeda(p.custoLiquido)}</span>
+            {p.empate ? <Chip tone="info">empate</Chip> : null}
+          </li>
+        ))}
+      </ol>
+      {ranking.excluidas.length > 0 ? (
+        <div className="mt-4 rounded-sm border border-warning-border border-l-[3px] border-l-warning bg-warning-soft px-3 py-2 text-xs">
+          <p className="font-semibold text-warning">Propostas fora do ranking</p>
+          <ul className="list-disc pl-4">
+            {ranking.excluidas.map((e) => (
+              <li key={e.indice}>
+                #{e.indice + 1} {propostas[e.indice]?.fornecedor}: {e.motivo}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <p className="mt-3 text-xs text-muted-foreground">Comparação entre propostas com status OK e exatamente o mesmo conjunto de itens (NCM/NBS, quantidade e unidade).</p>
+    </section>
   );
 }
 
@@ -105,7 +98,9 @@ function Celula({ p, valor, nota }: { p: ResultadoProposta; valor: string | null
   );
 }
 
-export function TabelaComparativa({ propostas, ranking }: { propostas: ResultadoProposta[]; ranking: Ranking }) {
+export function TabelaComparativa({ propostas, ranking, completa }: { propostas: ResultadoProposta[]; ranking: Ranking; completa?: boolean }) {
+  const [todas, setTodas] = useState(false);
+  const mostrarTudo = completa || todas;
   const melhores = ranking.disponivel ? ranking.melhores : [];
   const saving = (i: number): string => {
     if (!ranking.disponivel) return "sem ranking";
@@ -114,8 +109,25 @@ export function TabelaComparativa({ propostas, ranking }: { propostas: Resultado
   };
   const naoSomado = (p: ResultadoProposta) => (p.valores && !p.valores.tributosSomadosAoPreco ? "recolhido pelo fornecedor (não somado ao preço)" : undefined);
 
-  const linhas: Array<{ rotulo: string; forte?: boolean; cel: (p: ResultadoProposta, i: number) => React.ReactNode }> = [
-    { rotulo: "Valor da operação (sem CBS/IBS)", cel: (p) => <Celula p={p} valor={p.valores?.valorOperacao} /> },
+  type Linha = { rotulo: string; forte?: boolean; essencial?: boolean; soCompacta?: boolean; cel: (p: ResultadoProposta, i: number) => React.ReactNode };
+  const linhas: Linha[] = [
+    { rotulo: "Valor da operação (sem CBS/IBS)", essencial: true, cel: (p) => <Celula p={p} valor={p.valores?.valorOperacao} /> },
+    {
+      rotulo: "Tributos (CBS · IBS · IS)",
+      essencial: true,
+      soCompacta: true,
+      cel: (p) =>
+        !p.valores ? (
+          <span className="font-semibold text-warning">Indeterminado</span>
+        ) : (
+          <span className="num flex flex-col items-end text-[0.8125rem] leading-snug">
+            <span>CBS {moeda(p.valores.cbs)}</span>
+            <span>IBS {moeda(p.valores.ibsTotal)}</span>
+            <span>IS {moeda(p.valores.is)}</span>
+            {naoSomado(p) ? <span className="font-sans text-[11px] font-normal text-muted-foreground">{naoSomado(p)}</span> : null}
+          </span>
+        ),
+    },
     { rotulo: "CBS", cel: (p) => <Celula p={p} valor={p.valores?.cbs} nota={naoSomado(p)} /> },
     { rotulo: "IBS UF", cel: (p) => <Celula p={p} valor={p.valores?.ibsUf} nota={p.valores && p.valores.ibsUf === null ? `IBS total ${moeda(p.valores.ibsTotal)}` : undefined} /> },
     { rotulo: "IBS Município", cel: (p) => <Celula p={p} valor={p.valores?.ibsMun} /> },
@@ -123,6 +135,7 @@ export function TabelaComparativa({ propostas, ranking }: { propostas: Resultado
     { rotulo: "Total desembolsado", forte: true, cel: (p) => <Celula p={p} valor={p.valores?.totalDesembolsado} /> },
     {
       rotulo: "Crédito Recuperável",
+      essencial: true,
       cel: (p) => (
         <Celula
           p={p}
@@ -131,7 +144,7 @@ export function TabelaComparativa({ propostas, ranking }: { propostas: Resultado
         />
       ),
     },
-    { rotulo: "Custo Líquido Efetivo", forte: true, cel: (p) => <Celula p={p} valor={p.valores?.custoLiquido} /> },
+    { rotulo: "Custo Líquido Efetivo", forte: true, essencial: true, cel: (p) => <Celula p={p} valor={p.valores?.custoLiquido} /> },
     {
       rotulo: "Diferença de custo líquido vs. melhor proposta",
       cel: (p) => {
@@ -187,59 +200,66 @@ export function TabelaComparativa({ propostas, ranking }: { propostas: Resultado
     },
     { rotulo: "Saving Tributário (vs. pior comparável)", cel: (p, i) => (p.valores ? <span className="num">{saving(i)}</span> : <span className="font-semibold text-warning">Indeterminado</span>) },
   ];
+  const visiveis = linhas.filter((l) => (mostrarTudo ? !l.soCompacta : l.essencial));
+  const extras = linhas.filter((l) => !l.essencial && !l.soCompacta).length;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base font-semibold text-navy">Comparativo de Custo Líquido Real</CardTitle>
-        <CardDescription>Valores exatamente como devolvidos pelo motor oficial; o portal não recalcula nada.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Table className="stack-table" data-testid="tabela-comparativa">
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead scope="col" className="w-[16rem]">
-                Linha
+    <div className="space-y-3">
+      <Table className="stack-table" data-testid="tabela-comparativa">
+        <TableHeader>
+          <TableRow className="border-b-2 border-foreground/70 hover:bg-transparent">
+            <TableHead scope="col" className="w-[16rem] text-xs font-medium text-muted-foreground">
+              Comparativo de custo líquido real
+            </TableHead>
+            {propostas.map((p) => (
+              <TableHead key={p.indice} scope="col" className="min-w-[10rem] py-2 text-right align-top">
+                <span className="block whitespace-normal [overflow-wrap:anywhere]">
+                  #{p.indice + 1} {p.fornecedor}
+                </span>
+                <span className="mt-1 flex flex-wrap justify-end gap-1">
+                  <StatusChip status={p.status} />
+                  {melhores.includes(p.indice) ? (
+                    <Chip tone="ok">
+                      <Trophy className="size-3" aria-hidden /> Melhor opção
+                    </Chip>
+                  ) : null}
+                </span>
               </TableHead>
-              {propostas.map((p) => (
-                <TableHead key={p.indice} scope="col" className="min-w-[10rem] text-right align-top">
-                  <span className="block whitespace-normal [overflow-wrap:anywhere]">
-                    #{p.indice + 1} {p.fornecedor}
-                  </span>
-                  <span className="mt-1 flex flex-wrap justify-end gap-1">
-                    <StatusChip status={p.status} />
-                    {melhores.includes(p.indice) ? (
-                      <Chip tone="ok">
-                        <Trophy className="size-3" aria-hidden /> Melhor opção
-                      </Chip>
-                    ) : null}
-                  </span>
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {linhas.map((l) => (
-              <TableRow key={l.rotulo} className={l.forte ? "bg-muted/50 font-semibold" : undefined}>
-                <TableHead scope="row" className="whitespace-normal">
-                  {l.rotulo}
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {linhas.map((l) => {
+            const visivel = visiveis.includes(l);
+            return (
+              <TableRow key={l.rotulo} hidden={!visivel} className={l.forte ? "border-t border-foreground/40 bg-muted/60 font-semibold hover:bg-muted/60" : "hover:bg-transparent"}>
+                <TableHead scope="row" className="whitespace-normal py-3 font-normal text-muted-foreground">
+                  <span className={l.forte ? "font-semibold text-foreground" : undefined}>{l.rotulo}</span>
                 </TableHead>
                 {propostas.map((p, i) => (
-                  <TableCell key={p.indice} data-label={`#${p.indice + 1} ${p.fornecedor}`} className="text-right">
+                  <TableCell key={p.indice} data-label={`#${p.indice + 1} ${p.fornecedor}`} className="py-3 text-right">
                     {l.cel(p, i)}
                   </TableCell>
                 ))}
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-        {propostas.some((p) => p.valores && !p.valores.tributosSomadosAoPreco) ? (
-          <p className="mt-3 text-xs text-muted-foreground">
-            Fornecedor do Simples Nacional: CBS e IBS são recolhidos por ele no DAS e não se somam ao preço; o valor é informativo e serve ao cálculo do crédito.
-          </p>
-        ) : null}
-      </CardContent>
-    </Card>
+            );
+          })}
+        </TableBody>
+      </Table>
+      {!completa && extras > 0 ? (
+        <Button type="button" variant="ghost" size="sm" aria-expanded={todas} onClick={() => setTodas((v) => !v)} data-testid="tabela-alternar">
+          {todas ? "Mostrar só o essencial" : `Mostrar todas as linhas (+${extras})`}
+        </Button>
+      ) : null}
+      {propostas.some((p) => p.valores && !p.valores.tributosSomadosAoPreco) ? (
+        <p className="text-xs text-muted-foreground">
+          Fornecedor do Simples Nacional: CBS e IBS são recolhidos por ele no DAS e não se somam ao preço; o valor é informativo e serve ao cálculo do crédito. Valores
+          exatamente como devolvidos pelo motor oficial; o portal não recalcula nada.
+        </p>
+      ) : (
+        <p className="text-xs text-muted-foreground">Valores exatamente como devolvidos pelo motor oficial; o portal não recalcula nada.</p>
+      )}
+    </div>
   );
 }
 
@@ -264,7 +284,7 @@ function ListaMotivos({ motivos }: { motivos: MotivoIndeterminado[] }) {
   return (
     <ul className="space-y-2">
       {motivos.map((m, i) => (
-        <li key={i} className="rounded-md border border-warning-border bg-card/70 p-2">
+        <li key={i} className="rounded-sm border border-warning-border bg-card/70 p-2.5">
           <p className="flex flex-wrap items-center gap-2">
             <Chip tone="warn">{m.codigo}</Chip>
             {m.item ? <span className="text-xs text-muted-foreground">item {m.item}</span> : null}
@@ -281,19 +301,17 @@ export function StatusProposta({ p }: { p: ResultadoProposta }) {
   const cit = citacaoInformada(p.proveniencia.origemAliquotas);
   const condicionado = p.valores && !ehZero(p.valores.creditoCondicionado);
   return (
-    <Card size="sm" data-testid={`status-proposta-${p.indice + 1}`} data-status={p.status}>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-          <span className="[overflow-wrap:anywhere]">
-            #{p.indice + 1} {p.fornecedor}
-          </span>
-          <StatusChip status={p.status} />
-          <span className="text-xs font-normal text-muted-foreground">
-            {rotuloRegime(p.regime)} · {p.uf}
-          </span>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-2 text-sm">
+    <article className="min-w-0 space-y-3 border-t border-border pt-3 text-sm" data-testid={`status-proposta-${p.indice + 1}`} data-status={p.status}>
+      <h4 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+        <span className="[overflow-wrap:anywhere]">
+          #{p.indice + 1} {p.fornecedor}
+        </span>
+        <StatusChip status={p.status} />
+        <span className="text-xs font-normal text-muted-foreground">
+          {rotuloRegime(p.regime)} · {p.uf}
+        </span>
+      </h4>
+      <div className="space-y-2">
         {p.status === "OK" && p.ressalvas.length === 0 && p.indeterminacoes.length === 0 ? (
           <p className="text-muted-foreground">Cálculo concluído sem pendências.</p>
         ) : null}
@@ -328,17 +346,21 @@ export function StatusProposta({ p }: { p: ResultadoProposta }) {
           {condicionado ? <Chip tone="warn">crédito condicionado: {moeda(p.valores!.creditoCondicionado)}</Chip> : null}
           {cit !== null ? <Chip tone="info" className="max-w-full whitespace-normal">Alíquota informada pelo usuário: {cit}</Chip> : null}
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </article>
   );
 }
+
+/** Há algo a dizer além de "sem pendências"? (usado para mostrar só o que exige atenção na tela do Equalizador) */
+export const temPendencia = (p: ResultadoProposta): boolean =>
+  p.status !== "OK" || p.ressalvas.length > 0 || p.indeterminacoes.length > 0 || p.avisos.length > 0 || (!!p.valores && !ehZero(p.valores.creditoCondicionado)) || citacaoInformada(p.proveniencia.origemAliquotas) !== null;
 
 // ───────────────────────── Detalhe por item ─────────────────────────
 
 function Bloco({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
     <section className="space-y-1">
-      <h5 className="text-xs font-semibold tracking-wide text-muted-foreground">{titulo}</h5>
+      <h5 className="text-xs font-medium tracking-[0.02em] text-muted-foreground">{titulo}</h5>
       {children}
     </section>
   );
@@ -348,8 +370,8 @@ function DetalheItem({ it, aberto }: { it: ItemResultado; aberto?: boolean }) {
   const f = it.flagsCredito;
   const memorias = (Object.entries(it.memoriaCalculo) as Array<[string, string | undefined]>).filter(([, v]) => v);
   return (
-    <details open={aberto} className="group rounded-lg border border-border bg-card avoid-break" data-testid={`detalhe-item-${it.numero}`}>
-      <summary className="flex cursor-pointer flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2 text-sm font-medium">
+    <details open={aberto} className="group rounded-sm border border-border bg-card avoid-break" data-testid={`detalhe-item-${it.numero}`}>
+      <summary className="flex min-h-11 cursor-pointer flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2.5 text-sm font-medium hover:text-primary">
         <span>Item {it.numero}</span>
         <span className="[overflow-wrap:anywhere]">{it.descricao}</span>
         <span className="num text-xs text-muted-foreground">
@@ -357,7 +379,7 @@ function DetalheItem({ it, aberto }: { it: ItemResultado; aberto?: boolean }) {
         </span>
         {it.indeterminacoes.length > 0 ? <Chip tone="warn">INDETERMINADO</Chip> : null}
       </summary>
-      <div className="grid gap-4 border-t border-border p-3 text-sm md:grid-cols-2">
+      <div className="grid gap-5 border-t border-border p-4 text-sm md:grid-cols-2">
         <Bloco titulo="Motor e classificação">
           <p>
             Estado do motor: <strong>{it.estadoMotor ?? "sem resposta"}</strong>
@@ -482,7 +504,7 @@ function DetalheItem({ it, aberto }: { it: ItemResultado; aberto?: boolean }) {
 export function DetalheItens({ proposta, aberto }: { proposta: ResultadoProposta; aberto?: boolean }) {
   return (
     <div className="space-y-2">
-      <h4 className="text-sm font-semibold">
+      <h4 className="text-sm font-semibold [overflow-wrap:anywhere]">
         #{proposta.indice + 1} {proposta.fornecedor} — itens
       </h4>
       {proposta.itens.map((it) => (
@@ -506,7 +528,7 @@ export function ResumoCompra({
   uso: boolean;
 }) {
   return (
-    <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-4">
+    <dl className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
       <div>
         <dt className="text-xs text-muted-foreground">Data do fato gerador</dt>
         <dd className="font-medium">{dataBr(dataFatoGerador)}</dd>
