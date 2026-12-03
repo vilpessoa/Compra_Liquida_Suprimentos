@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { lerFixtureNfe } from "@/lib/nfe/fixtures-oficiais";
 import { POST } from "./route";
 
@@ -40,5 +40,29 @@ describe("POST /api/auditar-nfe", () => {
     expect((await json({ xml: "" })).status).toBe(400);
     expect((await POST(new Request("http://x/api/auditar-nfe", { method: "POST", body: new FormData() }))).status).toBe(400);
     expect((await POST(new Request("http://x/api/auditar-nfe", { method: "POST", headers: { "content-type": "text/plain" }, body: "x" }))).status).toBe(415);
+  });
+});
+
+describe("POST /api/auditar-nfe: validador XSD indisponível", () => {
+  it("503 VALIDADOR_XSD_INDISPONIVEL, sem vazar o XML, com log resumido", async () => {
+    const { XsdXmlValidator } = await import("@/lib/adapters/xml-validator/xsd-validator");
+    const registry = await import("@/lib/adapters/registry");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const v = new XsdXmlValidator("/caminho/inexistente/xsd");
+    const spy = vi.spyOn(registry, "getAdapters").mockImplementation(() => ({ xmlValidator: v, taxEngine: {} }) as unknown as ReturnType<typeof registry.getAdapters>);
+    try {
+      const res = await json({ xml: XML });
+      expect(res.status).toBe(503);
+      const j = await res.json();
+      expect(j.erro.codigo).toBe("VALIDADOR_XSD_INDISPONIVEL");
+      expect(JSON.stringify(j)).not.toContain("<NFe");
+      const linha = String(log.mock.calls[0]?.[0]);
+      expect(linha).toContain("ValidadorXsdIndisponivelError");
+      expect(linha).toContain("ENOENT");
+      expect(linha).not.toContain("<NFe");
+    } finally {
+      spy.mockRestore();
+      log.mockRestore();
+    }
   });
 });

@@ -286,6 +286,10 @@ export interface NfeProd {
 export interface NfeImposto {
   IS?: TIS;
   IBSCBS?: TTribNFe;
+  /** Valores informativos (strings, opcionais) lidos de ICMS/ICMSxx/vICMS, PIS/PISxx/vPIS e COFINS/COFINSxx/vCOFINS. */
+  vICMS?: string;
+  vPIS?: string;
+  vCOFINS?: string;
 }
 
 export interface NfeItem {
@@ -604,14 +608,33 @@ function lerDestinatario(no: unknown): NfeDestinatario | undefined {
   };
 }
 
+/** Primeiro descendente `nome` (até 3 níveis) de um grupo de imposto; o grupo interno varia (ICMS00, PISAliq, COFINSAliq...). */
+function valorEmGrupo(grupo: unknown, nome: string, profundidade = 3): string | undefined {
+  if (!ehNo(grupo) || profundidade === 0) return undefined;
+  const direto = textoDe(grupo[nome]);
+  if (direto !== undefined) return direto;
+  for (const v of Object.values(grupo)) {
+    if (Array.isArray(v)) continue;
+    const r = valorEmGrupo(v, nome, profundidade - 1);
+    if (r !== undefined) return r;
+  }
+  return undefined;
+}
+
 function lerItem(det: unknown): NfeItem {
   const imposto = filho(det, "imposto");
+  const vICMS = valorEmGrupo(imposto.ICMS, "vICMS");
+  const vPIS = valorEmGrupo(imposto.PIS, "vPIS");
+  const vCOFINS = valorEmGrupo(imposto.COFINS, "vCOFINS");
   return {
     nItem: campo(det, "@_nItem"),
     prod: projetar(filho(det, "prod"), SPEC_PROD) ?? {},
     imposto: {
       IS: projetar(imposto.IS, SPEC_IS),
       IBSCBS: projetar(imposto.IBSCBS, SPEC_TRIB_NFE),
+      ...(vICMS !== undefined ? { vICMS } : {}),
+      ...(vPIS !== undefined ? { vPIS } : {}),
+      ...(vCOFINS !== undefined ? { vCOFINS } : {}),
     },
   };
 }

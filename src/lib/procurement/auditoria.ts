@@ -1,5 +1,5 @@
 /**
- * Auditoria de NF-e: valida o XML contra o XSD oficial, faz o parse seguro e, para cada item com grupo IBSCBS, RECALCULA
+ * Auditoria de NF-e: valida o XML contra o XSD oficial (falha de XSD vira o achado ESTRUTURA_FORA_DO_LEIAUTE e NÃO bloqueia), faz o parse seguro e, para cada item com grupo IBSCBS, RECALCULA
  * pelo motor oficial (via TaxEnginePort) com os dados do PRÓPRIO XML, comparando com o que o emitente declarou.
  *
  * CAMPOS USADOS (e por quê) — leiaute NF-e 4.00 (public/xsd/nfe/originais/leiauteNFe_v4.00.xsd) e Java oficial:
@@ -36,6 +36,10 @@ import { ErroEntrada, type AliquotasNominaisInformadas } from "./tipos";
 export type StatusItemAuditoria = "CONFORME" | "DIVERGENTE" | "NAO_VERIFICAVEL";
 export type ModoVerificacao = "COMPARACAO_PLENA" | "ALIQUOTA_INFORMADA_PELO_USUARIO" | "VERIFICACAO_ARITMETICA";
 
+export const MENSAGEM_ESTRUTURA_FORA_DO_LEIAUTE =
+  "O XML não segue a ordem/estrutura do leiaute oficial (XSD). Os valores tributários foram auditados, mas o arquivo pode não ser o original autorizado pela SEFAZ.";
+export const NOTA_COMPOSICAO_BASE = "composição não verificada pelo portal";
+
 export const AVISO_ARITMETICA = "verificação aritmética apenas — alíquota não verificável contra base oficial";
 
 export interface DivergenciaCampo {
@@ -69,6 +73,23 @@ export interface ItemAuditoria {
   tributos: { cbs: ComparacaoTributo; ibsUf: ComparacaoTributo; ibsMun: ComparacaoTributo; is: ComparacaoTributo } | null;
   divergencias: DivergenciaCampo[];
   memoriaCalculo: { cbs?: string; ibsUf?: string; ibsMun?: string; is?: string };
+  /** Presente quando vBC difere de vProd (achado informativo, não divergência). */
+  composicaoBase?: ComposicaoBaseItem;
+}
+
+/**
+ * Informativo (NÃO é regra validada): valores lidos do XML que podem explicar a diferença entre vBC (IBSCBS) e vProd.
+ * O endpoint oficial de base unificada não foi portado, então a composição não é verificada.
+ */
+export interface ComposicaoBaseItem {
+  vProd: string | null;
+  vICMS: string | null;
+  vPIS: string | null;
+  vCOFINS: string | null;
+  vBC: string | null;
+  /** vBC − vProd (decimal) quando ambos são numéricos. */
+  diferencaVBCMenosVProd: string | null;
+  nota: typeof NOTA_COMPOSICAO_BASE;
 }
 
 export interface IncidenciaIbs {
@@ -90,8 +111,10 @@ export interface ResultadoAuditoria {
     dvInformado?: string;
     dvCalculado?: string;
   };
-  /** Achados do documento (ex.: DV da chave inválido). */
-  achados: Array<{ codigo: string; mensagem: string }>;
+  /** false quando o XML não valida contra o XSD (ex.: elementos fora da ordem do leiaute). A auditoria dos valores continua. */
+  estruturaValida: boolean;
+  /** Achados do documento (ex.: DV da chave inválido, ESTRUTURA_FORA_DO_LEIAUTE com `erros` do xmllint). */
+  achados: Array<{ codigo: string; mensagem: string; erros?: string[] }>;
   documento: { mod?: string; dhEmi?: string; emitenteCnpj?: string; emitenteCrt?: string; destinatarioUf?: string } | null;
   fatoGerador: { data: string | null; campo: "ide/dhEmi"; ano: number | null };
   incidencia: IncidenciaIbs | null;
@@ -355,6 +378,7 @@ const vazioDoc = (xsd: XmlValidationResult, motivo: string, extra?: Partial<Resu
   statusGeral: "NAO_VERIFICAVEL",
   motivoStatusGeral: motivo,
   xsd,
+  estruturaValida: xsd.valido,
   chave: { presente: false },
   achados: [],
   documento: null,
@@ -369,19 +393,23 @@ const vazioDoc = (xsd: XmlValidationResult, motivo: string, extra?: Partial<Resu
 export async function auditarNfe(entrada: EntradaAuditoria, deps: DepsAuditoria): Promise<ResultadoAuditoria> {
   const prov = { adapter: deps.taxEngine.id, versaoBase: null as string | null, versaoMotor: null as string | null };
 
+  // Indisponibilidade do validador propaga (ValidadorXsdIndisponivelError -> 503); XML fora do XSD NÃO bloqueia a auditoria.
   const xsd = await deps.xmlValidator.validar(entrada.xml, "nfe");
-  if (!xsd.valido) {
-    return vazioDoc(xsd, "XML inválido contra o XSD oficial da NF-e: o documento não foi auditado.", { proveniencia: prov });
-  }
   let doc: NfeDocumento;
   try {
     doc = parseNfe(entrada.xml);
   } catch (e) {
-    if (e instanceof ErroParseNfe) return vazioDoc(xsd, `XML não processável (${e.codigo}): ${e.message}`, { proveniencia: prov });
+    if (e instanceof ErroParseNfe) {
+      const sufixo = xsd.valido ? "" : " Além disso, o XML não valida contra o XSD oficial da NF-e.";
+      return vazioDoc(xsd, `XML não processável (${e.codigo}): ${e.message}.${sufixo}`.replace("..", "."), { proveniencia: prov });
+    }
     throw e;
   }
 
   const achados: ResultadoAuditoria["achados"] = [];
+  if (!xsd.valido) {
+    achados.push({ codigo: "ESTRUTURA_FORA_DO_LEIAUTE", mensagem: MENSAGEM_ESTRUTURA_FORA_DO_LEIAUTE, erros: xsd.erros.slice(0, 50) });
+  }
   const chave: ResultadoAuditoria["chave"] = { presente: doc.chave !== undefined };
   if (doc.chave !== undefined) {
     const a = analisarChaveAcesso(doc.chave);
@@ -426,6 +454,7 @@ export async function auditarNfe(entrada: EntradaAuditoria, deps: DepsAuditoria)
     statusGeral: "NAO_VERIFICAVEL",
     motivoStatusGeral: "",
     xsd,
+    estruturaValida: xsd.valido,
     chave,
     achados,
     documento,
@@ -438,7 +467,7 @@ export async function auditarNfe(entrada: EntradaAuditoria, deps: DepsAuditoria)
 
   const bloqueioDoc = (codigo: string, mensagem: string, acao?: string): ResultadoAuditoria => {
     const itens = doc.itens.map((it, i) => naoVerificavel(Number(it.nItem ?? i + 1) || i + 1, codigo, mensagem, acao));
-    return { ...base, itens, motivoStatusGeral: mensagem };
+    return { ...base, itens, motivoStatusGeral: xsd.valido ? mensagem : `${mensagem} ${MENSAGEM_ESTRUTURA_FORA_DO_LEIAUTE}` };
   };
 
   if (!doc.dhEmi || ano === null) return bloqueioDoc("DATA_AUSENTE", "O XML não traz ide/dhEmi: sem a data do fato gerador não há cálculo.");
@@ -514,6 +543,13 @@ export async function auditarNfe(entrada: EntradaAuditoria, deps: DepsAuditoria)
     }
   }
   itens.sort((a, b) => a.numero - b.numero);
+  const comBaseDiferente = itens.filter((i) => i.composicaoBase).map((i) => i.numero);
+  if (comBaseDiferente.length > 0) {
+    achados.push({
+      codigo: "BASE_IBSCBS_DIFERE_DE_VPROD",
+      mensagem: `Informativo (não é divergência): em ${comBaseDiferente.length} item(ns) (${comBaseDiferente.join(", ")}) a base do IBS/CBS (gIBSCBS/vBC) difere de vProd. Veja composicaoBase em cada item: ${NOTA_COMPOSICAO_BASE}.`,
+    });
+  }
 
   const divergente = itens.some((i) => i.status === "DIVERGENTE") || base.totais.divergencias.length > 0;
   const naoVerif = itens.some((i) => i.status === "NAO_VERIFICAVEL");
@@ -524,7 +560,7 @@ export async function auditarNfe(entrada: EntradaAuditoria, deps: DepsAuditoria)
       : statusGeral === "DIVERGENTE"
         ? `${itens.filter((i) => i.status === "DIVERGENTE").length} item(ns) divergente(s) em relação ao motor oficial${base.totais.divergencias.length ? " e/ou totais divergentes" : ""}.`
         : `${itens.filter((i) => i.status === "NAO_VERIFICAVEL").length} item(ns) não verificável(is): não é possível declarar o documento conforme.`;
-  return { ...base, itens, statusGeral, motivoStatusGeral: motivo };
+  return { ...base, itens, statusGeral, motivoStatusGeral: xsd.valido ? motivo : `${motivo} ${MENSAGEM_ESTRUTURA_FORA_DO_LEIAUTE}` };
 }
 
 function compararItem(p: ItemParaMotor, o: ObservabilidadeItemDomain | undefined): ItemAuditoria {
@@ -565,6 +601,7 @@ function compararItem(p: ItemParaMotor, o: ObservabilidadeItemDomain | undefined
     is: comparacaoTributo(xIs, oIs, "vIS", "pIS", null),
   };
   const memo = o.tribCalc!.IBSCBS.memoriaCalculo;
+  const composicao = composicaoBase(p.fonte);
   return {
     numero: p.numero,
     status: div.length === 0 ? "CONFORME" : "DIVERGENTE",
@@ -584,6 +621,23 @@ function compararItem(p: ItemParaMotor, o: ObservabilidadeItemDomain | undefined
       ...(memo?.ibsMun ? { ibsMun: memo.ibsMun } : {}),
       ...(oIs?.memoriaCalculo ? { is: oIs.memoriaCalculo } : {}),
     },
+    ...(composicao ? { composicaoBase: composicao } : {}),
+  };
+}
+
+/** Só informa quando vBC difere de vProd; não valida a composição (ver ComposicaoBaseItem). */
+function composicaoBase(it: NfeItem): ComposicaoBaseItem | undefined {
+  const vBC = it.imposto.IBSCBS?.gIBSCBS?.vBC ?? null;
+  const vProd = it.prod.vProd ?? null;
+  if (vBC === null || vProd === null || igual(vBC, vProd)) return undefined;
+  return {
+    vProd,
+    vICMS: it.imposto.vICMS ?? null,
+    vPIS: it.imposto.vPIS ?? null,
+    vCOFINS: it.imposto.vCOFINS ?? null,
+    vBC,
+    diferencaVBCMenosVProd: delta(vBC, vProd),
+    nota: NOTA_COMPOSICAO_BASE,
   };
 }
 

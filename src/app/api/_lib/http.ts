@@ -1,6 +1,6 @@
 /**
  * Utilitários comuns das API Routes de Suprimentos.
- * Regras: runtime Node, `Cache-Control: no-store`, nada de conteúdo em log (só o NOME do erro em falhas inesperadas),
+ * Regras: runtime Node, `Cache-Control: no-store`, nada de conteúdo da requisição em log (em falhas inesperadas: nome, mensagem truncada e 1ª linha do stack),
  * validação de entrada com zod e erros no formato { erro: { codigo, mensagem, campo?, detalhes? } }.
  */
 import { NextResponse } from "next/server";
@@ -54,6 +54,19 @@ export function validar<T>(schema: ZodType<T>, valor: unknown): { ok: true; dado
   };
 }
 
+/**
+ * Resumo seguro de um erro para log: nome, code (fs), mensagem (sem quebras, até 200 chars) e a primeira linha de stack.
+ * Erros de fs/xmllint não carregam conteúdo do documento; a truncagem é uma salvaguarda.
+ */
+export function descreverErro(e: unknown): string {
+  if (!(e instanceof Error)) return "desconhecido";
+  const c = (e as unknown as { code?: unknown }).code;
+  const code = typeof c === "string" ? ` [${c}]` : "";
+  const msg = e.message.replace(/\s+/g, " ").trim().slice(0, 200);
+  const frame = (e.stack ?? "").split("\n").find((l) => l.trim().startsWith("at "))?.trim().slice(0, 200);
+  return `${e.name}${code}: ${msg}${frame ? ` | ${frame}` : ""}`;
+}
+
 /** Traduz exceções para respostas; NUNCA devolve nem loga o conteúdo da requisição. */
 export function tratarExcecao(rota: string, e: unknown): NextResponse {
   if (e instanceof ErroEntrada) {
@@ -62,7 +75,11 @@ export function tratarExcecao(rota: string, e: unknown): NextResponse {
   if (e instanceof Error && e.name === "MotorLocalNaoValidadoError") {
     return erro(501, "MOTOR_LOCAL_NAO_VALIDADO", "O motor local não garante fidelidade ao motor oficial para esta entrada. Use o motor oficial (TAX_ENGINE=rfb-http / SIMPLES_ENGINE=rfb-http) ou bloqueie a decisão.");
   }
-  console.error(`${rota}: falha inesperada:`, e instanceof Error ? e.name : "desconhecido");
+  if (e instanceof Error && e.name === "ValidadorXsdIndisponivelError") {
+    console.error(`${rota}: validador XSD indisponível: ${descreverErro(e)}`);
+    return erro(503, "VALIDADOR_XSD_INDISPONIVEL", "O validador de XSD está temporariamente indisponível. Tente novamente em instantes.");
+  }
+  console.error(`${rota}: falha inesperada: ${descreverErro(e)}`);
   return erro(500, "ERRO_INTERNO", "Falha interna ao processar a requisição.");
 }
 

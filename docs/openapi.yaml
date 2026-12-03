@@ -251,6 +251,8 @@ paths:
       description: |
         Entrada por `multipart/form-data` (campo `file`) ou JSON (`xml`). Zero retenção: o XML não é gravado nem logado.
         XML malformado, sem `infNFe` ou com DOCTYPE não gera erro HTTP: vem como `statusGeral: NAO_VERIFICAVEL`.
+        XML que não valida no XSD (ex.: elementos fora da ordem do leiaute) NÃO bloqueia a auditoria dos valores: vem `estruturaValida: false`
+        e o achado `ESTRUTURA_FORA_DO_LEIAUTE`; os itens decidem o `statusGeral`.
       requestBody:
         required: true
         content:
@@ -298,6 +300,12 @@ paths:
                 $ref: "#/components/schemas/ErroPadrao"
         "500":
           $ref: "#/components/responses/ErroInterno"
+        "503":
+          description: "Validador de XSD indisponível (`VALIDADOR_XSD_INDISPONIVEL`): XSDs ilegíveis ou xmllint-wasm não carregou."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroPadrao"
 
   /api/consultar-nfe:
     post:
@@ -1165,7 +1173,7 @@ components:
         aliquotasNominaisInformadas: { $ref: "#/components/schemas/AliquotasNominaisInformadas" }
     ResultadoAuditoria:
       type: object
-      required: [statusGeral, motivoStatusGeral, xsd, chave, achados, documento, fatoGerador, incidencia, itens, totais, proveniencia]
+      required: [statusGeral, motivoStatusGeral, xsd, estruturaValida, chave, achados, documento, fatoGerador, incidencia, itens, totais, proveniencia]
       properties:
         statusGeral:
           type: string
@@ -1178,6 +1186,9 @@ components:
             valido: { type: boolean }
             erros: { type: array, items: { type: string } }
             schema: { type: string, description: "Ex.: `nfe/nota.xsd`." }
+        estruturaValida:
+          type: boolean
+          description: "`false` quando o XML não valida no XSD (ex.: fora da ordem do leiaute). A auditoria dos valores continua."
         chave:
           type: object
           required: [presente]
@@ -1194,8 +1205,9 @@ components:
             type: object
             required: [codigo, mensagem]
             properties:
-              codigo: { type: string }
+              codigo: { type: string, description: "Ex.: `CHAVE_ACESSO_DV_INVALIDO`, `ESTRUTURA_FORA_DO_LEIAUTE`, `BASE_IBSCBS_DIFERE_DE_VPROD` (informativo)." }
               mensagem: { type: string }
+              erros: { type: array, items: { type: string }, description: "Em `ESTRUTURA_FORA_DO_LEIAUTE`: erros do xmllint (até 50)." }
         documento:
           type: [object, "null"]
           properties:
@@ -1222,7 +1234,7 @@ components:
           type: array
           items:
             type: object
-            description: "`ItemAuditoria`: `numero`, `status` (CONFORME | DIVERGENTE | NAO_VERIFICAVEL), `modo`, `origemAliquotas`, `motivo`, `entrada`, `estadoMotor`, `tributos` (comparação xml × oficial por CBS, IBS-UF, IBS-Mun e IS), `divergencias[]`, `memoriaCalculo`."
+            description: "`ItemAuditoria`: `numero`, `status` (CONFORME | DIVERGENTE | NAO_VERIFICAVEL), `modo`, `origemAliquotas`, `motivo`, `entrada`, `estadoMotor`, `tributos` (comparação xml × oficial por CBS, IBS-UF, IBS-Mun e IS), `divergencias[]`, `memoriaCalculo`, `composicaoBase?` (informativa, quando vBC difere de vProd: vProd, vICMS, vPIS, vCOFINS, vBC, diferencaVBCMenosVProd, nota \"composição não verificada pelo portal\"; NÃO é regra validada)."
         totais:
           type: object
           properties:

@@ -3,7 +3,7 @@ import { createTaxEngine } from "@/lib/adapters/tax-engine";
 import { XsdXmlValidator } from "@/lib/adapters/xml-validator/xsd-validator";
 import { lerFixtureNfe } from "@/lib/nfe/fixtures-oficiais";
 import { parseNfe } from "@/lib/nfe/parser";
-import { auditarNfe, determinarIncidencia, AVISO_ARITMETICA, type DepsAuditoria } from "./auditoria";
+import { auditarNfe, determinarIncidencia, AVISO_ARITMETICA, MENSAGEM_ESTRUTURA_FORA_DO_LEIAUTE, type DepsAuditoria } from "./auditoria";
 import { ErroEntrada } from "./tipos";
 
 const deps: DepsAuditoria = { xmlValidator: new XsdXmlValidator(), taxEngine: createTaxEngine() };
@@ -71,11 +71,76 @@ describe("auditoria de NF-e: XMLs oficiais da RFB (fixtures)", () => {
     expect(r.statusGeral).toBe("NAO_VERIFICAVEL");
   });
 
-  it("XML fora do XSD não é auditado", async () => {
+  it("XML fora do XSD e sem infNFe legível (ilegível pelo parser) => NAO_VERIFICAVEL, itens vazios", async () => {
     const r = await auditarNfe({ xml: "<NFe xmlns=\"http://www.portalfiscal.inf.br/nfe\"><x/></NFe>" }, deps);
     expect(r.xsd.valido).toBe(false);
+    expect(r.estruturaValida).toBe(false);
     expect(r.statusGeral).toBe("NAO_VERIFICAVEL");
     expect(r.itens).toEqual([]);
+  });
+
+  it("XML malformado => NAO_VERIFICAVEL", async () => {
+    const r = await auditarNfe({ xml: "<NFe><infNFe>" }, deps);
+    expect(r.statusGeral).toBe("NAO_VERIFICAVEL");
+    expect(r.itens).toEqual([]);
+  });
+});
+
+/** Variante em memória (sem dados reais): nfeProc com protNFe ANTES de NFe, ide embaralhado e <Id>/<versao> soltos em infNFe. */
+function reordenar(xml: string): string {
+  const semLote = xml
+    .replace(/<enviNFe[^>]*>/, '<nfeProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe"><protNFe versao="4.00"><infProt><nProt>1</nProt><cStat>100</cStat></infProt></protNFe>')
+    .replace(/<idLote>[^<]*<\/idLote>\s*<indSinc>[^<]*<\/indSinc>/, "")
+    .replace("</enviNFe>", "</nfeProc>");
+  return semLote
+    .replace(/<ide>([\s\S]*?)<dhEmi>([^<]*)<\/dhEmi>/, "<ide><dhEmi>$2</dhEmi>$1") // dhEmi para o início do ide
+    .replace(/(<infNFe[^>]*>)/, "$1<Id>solto</Id><versao>4.00</versao>");
+}
+
+describe("auditoria: XML fora da ordem do leiaute (re-exportação por ERP)", () => {
+  const xml = reordenar(xmlCom(CORRETO_2026, "2026-06-15T10:00:00-03:00", TOT_2026));
+
+  it("o XSD rejeita, mas a auditoria dos valores tributários continua e decide pelos itens", async () => {
+    const r = await auditarNfe({ xml }, deps);
+    expect(r.xsd.valido).toBe(false);
+    expect(r.xsd.erros.length).toBeGreaterThan(0);
+    expect(r.estruturaValida).toBe(false);
+    const a = r.achados.find((x) => x.codigo === "ESTRUTURA_FORA_DO_LEIAUTE");
+    expect(a?.mensagem).toBe(MENSAGEM_ESTRUTURA_FORA_DO_LEIAUTE);
+    expect(a?.erros?.length).toBeGreaterThan(0);
+    expect(r.fatoGerador.data).toBe("2026-06-15");
+    expect(r.itens).toHaveLength(1);
+    expect(r.itens[0]).toMatchObject({ status: "CONFORME", modo: "COMPARACAO_PLENA" });
+    expect(r.statusGeral).toBe("CONFORME");
+    expect(r.motivoStatusGeral).toContain("não segue a ordem/estrutura");
+    expect(r.chave.presente).toBe(true);
+  });
+
+  it("valores divergentes continuam sendo detectados mesmo fora da ordem", async () => {
+    const r = await auditarNfe({ xml: reordenar(xmlCom({ ...CORRETO_2026, vCbs: "0.91", pCbs: "0.91" }, "2026-06-15T10:00:00-03:00", { ...TOT_2026, cbs: "0.91" })) }, deps);
+    expect(r.estruturaValida).toBe(false);
+    expect(r.statusGeral).toBe("DIVERGENTE");
+  });
+
+  it("XML íntegro: estruturaValida true e sem o achado", async () => {
+    const r = await auditarNfe({ xml: xmlCom(CORRETO_2026, "2026-06-15T10:00:00-03:00", TOT_2026) }, deps);
+    expect(r.estruturaValida).toBe(true);
+    expect(r.achados.some((x) => x.codigo === "ESTRUTURA_FORA_DO_LEIAUTE")).toBe(false);
+  });
+
+  it("composicaoBase informativa quando vBC difere de vProd (sem validar a composição)", async () => {
+    const r = await auditarNfe({ xml: xmlCom(CORRETO_2026, "2026-06-15T10:00:00-03:00", TOT_2026) }, deps);
+    expect(r.itens[0].composicaoBase).toMatchObject({ vProd: "2.00", vBC: "100.00", vICMS: "0.00", vPIS: null, vCOFINS: null, diferencaVBCMenosVProd: "98", nota: "composição não verificada pelo portal" });
+    expect(r.achados.some((x) => x.codigo === "BASE_IBSCBS_DIFERE_DE_VPROD")).toBe(true);
+    expect(r.itens[0].status).toBe("CONFORME");
+  });
+
+  it("o parser lê nfeProc com protNFe antes de NFe e ignora <Id>/<versao> soltos", () => {
+    const d = parseNfe(xml);
+    expect(d.origemRaiz).toBe("nfeProc");
+    expect(d.chave).toMatch(/^\d{44}$/);
+    expect(d.itens).toHaveLength(1);
+    expect(d.itens[0].imposto.vICMS).toBe("0.00");
   });
 });
 

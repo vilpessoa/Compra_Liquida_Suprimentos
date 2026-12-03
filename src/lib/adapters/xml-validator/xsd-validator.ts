@@ -9,6 +9,9 @@
  *   NFe / enviNFe / nfeProc -> nota.xsd     infNFe  -> grupo.xsd
  *   NFSe                    -> nota.xsd     infNFSe -> grupo.xsd
  *
+ * Na Vercel (serverless) os arquivos só existem se forem rastreados: next.config.ts declara
+ * outputFileTracingIncludes com ./public/xsd/** e o xmllint.wasm para as rotas que validam XML.
+ *
  * Nenhuma requisição de rede é feita: xmllint-wasm recebe todos os arquivos já carregados.
  */
 import { readdir, readFile } from "node:fs/promises";
@@ -18,6 +21,25 @@ import type { XmlValidationResult, XmlValidatorPort } from "@/lib/ports/xml-vali
 import { LIMITE_BYTES_XML } from "@/lib/nfe/parser";
 
 export type TipoXsd = "nfe" | "nfse";
+
+/**
+ * O validador não pôde rodar (XSDs ilegíveis no disco ou falha ao carregar/executar o xmllint-wasm).
+ * Não é falha do documento: as rotas devolvem 503 VALIDADOR_XSD_INDISPONIVEL. A mensagem NÃO contém dados do XML.
+ */
+export class ValidadorXsdIndisponivelError extends Error {
+  constructor(
+    readonly etapa: "ler-xsd" | "executar-xmllint",
+    causa: unknown,
+  ) {
+    const nome = causa instanceof Error ? causa.name : "desconhecido";
+    const c = (causa as { code?: unknown } | null)?.code;
+    const codigo = typeof c === "string" ? ` ${c}` : "";
+    const msg = causa instanceof Error ? causa.message.replace(/\s+/g, " ").slice(0, 200) : "";
+    super(`validador XSD indisponível (${etapa}): ${nome}${codigo}${msg ? ` — ${msg}` : ""}`);
+    this.name = "ValidadorXsdIndisponivelError";
+    if (causa instanceof Error && causa.stack) this.cause = causa;
+  }
+}
 
 /** Raiz do documento -> arquivo XSD de entrada, dentro de <diretorio>/<tipo>/. */
 const ESQUEMA_POR_RAIZ: Record<TipoXsd, Record<string, string>> = {
@@ -56,7 +78,10 @@ export class XsdXmlValidator implements XmlValidatorPort {
   private arquivos(tipo: TipoXsd): Promise<ArquivoXsd[]> {
     let p = this.cache.get(tipo);
     if (!p) {
-      p = listarXsd(path.join(this.diretorio, tipo));
+      p = listarXsd(path.join(this.diretorio, tipo)).catch((e: unknown) => {
+        this.cache.delete(tipo); // não guarda a falha: a próxima requisição tenta de novo
+        throw new ValidadorXsdIndisponivelError("ler-xsd", e);
+      });
       this.cache.set(tipo, p);
     }
     return p;
@@ -86,16 +111,21 @@ export class XsdXmlValidator implements XmlValidatorPort {
     const todos = await this.arquivos(tipo);
     const principal = todos.find((f) => f.fileName === esquema);
     if (!principal) {
-      return { valido: false, erros: [`XSD ${tipo}/${esquema} não encontrado em ${this.diretorio}`], schema: "" };
+      throw new ValidadorXsdIndisponivelError("ler-xsd", new Error(`XSD ${tipo}/${esquema} não encontrado em ${this.diretorio}`));
     }
     const dependencias = todos.filter((f) => f.fileName !== esquema);
 
-    const res = await validateXML({
-      xml: [{ fileName: "documento.xml", contents: xml }],
-      schema: [{ fileName: esquema, contents: principal.contents }],
-      preload: dependencias,
-      maxMemoryPages: memoryPages.GiB / 8,
-    });
+    let res: Awaited<ReturnType<typeof validateXML>>;
+    try {
+      res = await validateXML({
+        xml: [{ fileName: "documento.xml", contents: xml }],
+        schema: [{ fileName: esquema, contents: principal.contents }],
+        preload: dependencias,
+        maxMemoryPages: memoryPages.GiB / 8,
+      });
+    } catch (e) {
+      throw new ValidadorXsdIndisponivelError("executar-xmllint", e);
+    }
 
     return {
       valido: res.valid,
