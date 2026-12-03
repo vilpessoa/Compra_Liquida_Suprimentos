@@ -26,7 +26,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           Ir para o conteúdo
         </a>
         <SiteHeader />
-        <main id="conteudo" className="mx-auto w-full max-w-[1200px] flex-1 px-4 pb-6 pt-8 md:px-8 md:pt-12">
+        <main id="conteudo" className="mx-auto w-full max-w-[1200px] flex-1 px-4 pb-6 pt-8 md:px-8 md:pt-12 print:p-0">
           {children}
         </main>
         <SiteFooter />

@@ -1,9 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { KeyRound, Loader2, SearchCheck } from "lucide-react";
+import { KeyRound, Loader2, RefreshCw, SearchCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
@@ -21,7 +20,9 @@ import {
 import { Field } from "@/components/shared/field";
 import { FileDropzone } from "@/components/shared/file-dropzone";
 import { mascaraChave, soDigitos } from "@/components/shared/format";
+import { rolarPara } from "@/components/shared/motion";
 import { PageTitle } from "@/components/shared/page-title";
+import { Recolhivel } from "@/components/shared/recolhivel";
 import { Chip, Painel } from "@/components/shared/tone";
 import type { ResultadoAuditoria } from "@/lib/procurement/auditoria";
 import { ResultadoAuditoriaView } from "./resultado-auditoria";
@@ -78,7 +79,9 @@ export function AuditoriaPage() {
         r = await apiPostJson<ResultadoAuditoria>("/api/auditar-nfe", { xml: origem.xml ?? "", ...(a ? { aliquotasNominaisInformadas: a } : {}) });
       }
       setResultado(r);
-      requestAnimationFrame(() => areaResultado.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      requestAnimationFrame(() => rolarPara(areaResultado.current, "start"));
+      // Nota de 2027 em diante: a conferência plena exige as alíquotas nominais — oferece o campo sem exigir nada antes.
+      if ((r.fatoGerador.data ?? "") >= "2027-01-01") setInformar(true);
     } catch (e) {
       setResultado(null);
       mostrarErro(e);
@@ -96,6 +99,12 @@ export function AuditoriaPage() {
       if (!xmlColado.trim()) return setErro("Cole o XML da NF-e.");
       return executar({ xml: xmlColado });
     }
+  }
+
+  /** Soltar (ou escolher) o arquivo já inicia a auditoria: sem botão extra. */
+  function aoReceberArquivo(f: File) {
+    setArquivo(f);
+    void executar({ arquivo: f });
   }
 
   async function consultar() {
@@ -121,106 +130,129 @@ export function AuditoriaPage() {
     }
   }
 
+  const mostrarAuditar = aba === "colar" || (aba === "arquivo" && arquivo !== null);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-10">
       <PageTitle titulo="Auditoria de NF-e">
-        Envie o XML de uma NF-e para conferir, item a item, os valores de CBS/IBS/IS declarados contra o recálculo do motor oficial. A NF-e não é armazenada.
+        Solte o XML de uma NF-e: o portal confere, item a item, os valores de CBS/IBS/IS declarados contra o recálculo do motor oficial. A NF-e não é armazenada.
       </PageTitle>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base font-semibold text-navy">Documento a auditar</CardTitle>
-          <CardDescription>Envie o arquivo, cole o XML ou consulte pela chave de acesso.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <Tabs value={aba} onValueChange={(v) => setAba(String(v))}>
-            <TabsList>
-              <TabsTrigger value="arquivo">Arquivo XML</TabsTrigger>
-              <TabsTrigger value="colar">Colar XML</TabsTrigger>
-              <TabsTrigger value="chave">Chave de acesso</TabsTrigger>
-            </TabsList>
-            <TabsContent value="arquivo" className="pt-3">
-              <FileDropzone accept=".xml,application/xml,text/xml" titulo="Selecionar XML ou arraste aqui" descricao="Arquivo .xml da NF-e (até 5 MB)" arquivo={arquivo?.name} onFile={setArquivo} />
-            </TabsContent>
-            <TabsContent value="colar" className="pt-3">
-              <Field id="aud-xml" label="XML da NF-e">
-                <Textarea id="aud-xml" rows={8} className="font-mono text-xs" spellCheck={false} value={xmlColado} onChange={(e) => setXmlColado(e.target.value)} />
-              </Field>
-            </TabsContent>
-            <TabsContent value="chave" className="space-y-3 pt-3">
-              <Field id="aud-chave" label="Chave de acesso (44 dígitos)" hint="A chave é validada (tamanho e dígito verificador). A consulta do XML por chave depende de integração externa configurada no servidor." error={erroChave}>
-                <Input
-                  id="aud-chave"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  placeholder="0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000"
-                  className="num"
-                  value={chave}
-                  aria-invalid={erroChave ? true : undefined}
-                  onChange={(e) => setChave(mascaraChave(e.target.value))}
-                />
-              </Field>
-              <Button type="button" onClick={consultar} disabled={consultando || auditando}>
-                {consultando ? <Loader2 className="animate-spin" aria-hidden /> : <KeyRound aria-hidden />}
-                {consultando ? "Consultando…" : "Consultar NF-e pela chave"}
-              </Button>
-              {consulta && !consulta.configurado ? (
-                <Painel tone="warn" role="status" titulo="Consulta por chave não configurada neste ambiente">
-                  <p data-testid="consulta-nao-configurada">
-                    As variáveis <code>NFE_API_URL</code> e <code>NFE_API_KEY</code> não estão configuradas. {consulta.mensagem}
-                  </p>
-                  <p>
-                    A chave <span className="num font-medium">{mascaraChave(consulta.chave)}</span> é válida (44 dígitos e dígito verificador conferido).
-                  </p>
-                </Painel>
-              ) : null}
-              {consulta?.configurado && consulta.status === "INDETERMINADO" ? (
-                <Painel tone="warn" role="status" titulo={`INDETERMINADO — consulta por chave (${consulta.codigo})`}>
-                  <p>{consulta.mensagem}</p>
-                  {consulta.acao ? <p className="font-medium">Ação: {consulta.acao}</p> : null}
-                </Painel>
-              ) : null}
-              {consulta?.configurado && consulta.status === "OK" ? (
-                <p className="text-sm">
-                  <Chip tone="ok">Chave válida</Chip> XML obtido pela consulta e auditado abaixo.
-                </p>
-              ) : null}
-            </TabsContent>
-          </Tabs>
-
-          <div className="space-y-3 rounded-lg border border-border bg-muted/40 p-3">
-            <label className="flex cursor-pointer items-start gap-3 text-sm">
-              <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-[var(--primary)]" checked={informar} onChange={(e) => setInformar(e.target.checked)} />
-              <span>
-                <span className="font-medium">Informar alíquotas nominais (NF-e com emissão em 2027 ou depois)</span>
-                <span className="block text-xs text-muted-foreground">
-                  Sem esta opção, notas de 2027+ são conferidas apenas aritmeticamente, com as alíquotas do próprio XML. Para notas de 2026, deixe desmarcado.
-                </span>
-              </span>
-            </label>
-            {informar ? (
-              <div className="space-y-3">
-                <AvisoBaseSemAliquotasPos2026 />
-                <AliquotasNominaisFields idBase="aud-aliq" valor={aliq} onChange={setAliq} chaves={[...CHAVES_ALIQ]} obrigatorias={["cbs", "ibsUf", "ibsMun"]} erros={errosAliq} />
-              </div>
-            ) : null}
-          </div>
-
-          {aba !== "chave" ? (
-            <Button type="button" size="lg" className="h-10 px-4 text-base" onClick={auditar} disabled={auditando} data-testid="auditar">
-              {auditando ? <Loader2 className="animate-spin" aria-hidden /> : <SearchCheck aria-hidden />}
-              {auditando ? "Auditando…" : "Auditar NF-e"}
+      <section aria-label="Documento a auditar" className="space-y-5">
+        <Tabs value={aba} onValueChange={(v) => setAba(String(v))}>
+          <TabsList className="w-full justify-start">
+            <TabsTrigger value="arquivo">Arquivo XML</TabsTrigger>
+            <TabsTrigger value="colar">Colar XML</TabsTrigger>
+            <TabsTrigger value="chave">Chave de acesso</TabsTrigger>
+          </TabsList>
+          <TabsContent value="arquivo" className="pt-5">
+            <FileDropzone
+              accept=".xml,application/xml,text/xml"
+              titulo="Solte o XML da NF-e aqui"
+              descricao="ou clique para escolher o arquivo · .xml, até 5 MB · a auditoria começa ao soltar"
+              arquivo={arquivo?.name}
+              disabled={auditando}
+              onFile={aoReceberArquivo}
+              className="min-h-56"
+            />
+          </TabsContent>
+          <TabsContent value="colar" className="pt-5">
+            <Field id="aud-xml" label="XML da NF-e">
+              <Textarea id="aud-xml" rows={8} className="font-mono text-xs" spellCheck={false} value={xmlColado} onChange={(e) => setXmlColado(e.target.value)} />
+            </Field>
+          </TabsContent>
+          <TabsContent value="chave" className="space-y-4 pt-5">
+            <Field id="aud-chave" label="Chave de acesso (44 dígitos)" hint="A chave é validada (tamanho e dígito verificador). A consulta do XML por chave depende de integração externa configurada no servidor." error={erroChave}>
+              <Input
+                id="aud-chave"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000"
+                className="num"
+                value={chave}
+                aria-invalid={erroChave ? true : undefined}
+                onChange={(e) => setChave(mascaraChave(e.target.value))}
+              />
+            </Field>
+            <Button type="button" onClick={consultar} disabled={consultando || auditando}>
+              {consultando ? <Loader2 className="animate-spin" aria-hidden /> : <KeyRound aria-hidden />}
+              {consultando ? "Consultando…" : "Consultar NF-e pela chave"}
             </Button>
-          ) : null}
-          {erro ? (
-            <Painel tone="danger" role="alert" titulo="Não foi possível auditar">
-              <p data-testid="auditoria-erro">{erro}</p>
-            </Painel>
-          ) : null}
-        </CardContent>
-      </Card>
+            {consulta && !consulta.configurado ? (
+              <Painel tone="warn" role="status" titulo="Consulta por chave não configurada neste ambiente">
+                <p data-testid="consulta-nao-configurada">
+                  As variáveis <code>NFE_API_URL</code> e <code>NFE_API_KEY</code> não estão configuradas. {consulta.mensagem}
+                </p>
+                <p>
+                  A chave <span className="num font-medium">{mascaraChave(consulta.chave)}</span> é válida (44 dígitos e dígito verificador conferido).
+                </p>
+              </Painel>
+            ) : null}
+            {consulta?.configurado && consulta.status === "INDETERMINADO" ? (
+              <Painel tone="warn" role="status" titulo={`INDETERMINADO — consulta por chave (${consulta.codigo})`}>
+                <p>{consulta.mensagem}</p>
+                {consulta.acao ? <p className="font-medium">Ação: {consulta.acao}</p> : null}
+              </Painel>
+            ) : null}
+            {consulta?.configurado && consulta.status === "OK" ? (
+              <p className="text-sm">
+                <Chip tone="ok">Chave válida</Chip> XML obtido pela consulta e auditado abaixo.
+              </p>
+            ) : null}
+          </TabsContent>
+        </Tabs>
 
-      <div ref={areaResultado} className="scroll-mt-4">
+        {auditando ? (
+          <p role="status" className="flex items-center gap-2 text-sm font-medium" data-testid="auditoria-progresso">
+            <Loader2 className="size-4 animate-spin text-primary" aria-hidden /> Auditando{arquivo && aba === "arquivo" ? ` ${arquivo.name}` : ""}…
+          </p>
+        ) : null}
+
+        {mostrarAuditar ? (
+          <Button
+            type="button"
+            size={aba === "colar" ? "lg" : "default"}
+            variant={aba === "colar" ? "default" : "outline"}
+            onClick={auditar}
+            disabled={auditando}
+            data-testid="auditar"
+          >
+            {auditando ? <Loader2 className="animate-spin" aria-hidden /> : aba === "colar" ? <SearchCheck aria-hidden /> : <RefreshCw aria-hidden />}
+            {auditando ? "Auditando…" : aba === "colar" ? "Auditar NF-e" : "Auditar novamente"}
+          </Button>
+        ) : null}
+
+        {erro ? (
+          <Painel tone="danger" role="alert" titulo="Não foi possível auditar">
+            <p data-testid="auditoria-erro">{erro}</p>
+          </Painel>
+        ) : null}
+
+        <Recolhivel
+          titulo="Informar alíquotas nominais"
+          resumo="Só para NF-e com emissão em 2027 ou depois; em 2026 as alíquotas vêm da base oficial"
+          abrirSe={informar}
+          testId="auditoria-aliquotas"
+        >
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
+            <input type="checkbox" className="mt-0.5 size-[18px] shrink-0 accent-[var(--primary)]" checked={informar} onChange={(e) => setInformar(e.target.checked)} />
+            <span>
+              <span className="font-medium">Usar alíquotas nominais informadas por mim</span>
+              <span className="block text-xs text-muted-foreground">
+                Sem esta opção, notas de 2027+ são conferidas apenas aritmeticamente, com as alíquotas do próprio XML. Depois de preencher, use “Auditar novamente”.
+              </span>
+            </span>
+          </label>
+          {informar ? (
+            <div className="space-y-3">
+              <AvisoBaseSemAliquotasPos2026 />
+              <AliquotasNominaisFields idBase="aud-aliq" valor={aliq} onChange={setAliq} chaves={[...CHAVES_ALIQ]} obrigatorias={["cbs", "ibsUf", "ibsMun"]} erros={errosAliq} />
+            </div>
+          ) : null}
+        </Recolhivel>
+      </section>
+
+      <div ref={areaResultado} className="scroll-mt-6">
         {resultado ? <ResultadoAuditoriaView r={resultado} /> : null}
       </div>
     </div>
