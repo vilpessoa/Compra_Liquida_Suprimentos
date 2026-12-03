@@ -1,0 +1,1408 @@
+openapi: 3.1.0
+info:
+  title: Compra Líquida — API interna de Suprimentos
+  version: 0.1.0
+  summary: Rotas /api do portal (Next.js) que expõem os motores de cálculo, dados de referência e extração de propostas.
+  description: |
+    Especificação das rotas /api do portal, derivada do código em `src/app/api/**` e dos schemas zod em
+    `src/lib/procurement/schema.ts`. Os tipos de cálculo oficiais vêm de `src/lib/engines/rtc/official-types.ts` e
+    `src/lib/engines/simples/official-types.ts`.
+
+    **Regras gerais**
+    - Nenhum valor tributário é presumido. Quando algo não pode ser determinado, a resposta traz `INDETERMINADO`
+      (com `codigo`, `mensagem` e `acao`) e a UI bloqueia a decisão.
+    - Todas as respostas usam `Cache-Control: no-store`.
+    - Erros seguem `{ "erro": { "codigo", "mensagem", "campo"?, "detalhes"? } }` em todas as rotas.
+    - Nenhuma rota exige autenticação no código atual (ver `docs/API_MAP.md` §6.10). Proteja o portal por SSO ou proxy.
+
+    **Escopo**: esta especificação não é gerada automaticamente. Os objetos dos motores oficiais estão descritos de
+    forma resumida. A referência completa está nos controllers oficiais em `.rfb/` e em `docs/API_MAP.md`.
+  contact:
+    name: Equipe do projeto
+  license:
+    name: Uso interno
+    identifier: LicenseRef-Interno
+
+servers:
+  - url: http://localhost:3000
+    description: Padrão de `next dev` e `next start`. Ajuste para o host interno.
+
+# Nenhuma autenticação no código atual (docs/API_MAP.md §6.10). Proteger por SSO ou proxy.
+security: []
+
+tags:
+  - name: Saúde
+    description: Estado do portal e dos adapters.
+  - name: Cálculo (motores oficiais)
+    description: Repasse ao motor do regime regular e ao motor do Simples Nacional.
+  - name: Equalizador
+    description: Comparação de propostas com cálculo oficial por item.
+  - name: Auditoria de NF-e
+    description: Validação XSD e recálculo de NF-e; consulta por chave.
+  - name: Propostas
+    description: Extração estruturada de propostas comerciais.
+  - name: Referência
+    description: Dados oficiais de NCM, NBS, UF, municípios e classificações.
+
+paths:
+  /api/health:
+    get:
+      tags: [Saúde]
+      operationId: getHealth
+      summary: Adapters ativos e proveniência da base
+      description: Não expõe segredos. Usada pelo cabeçalho/rodapé da UI.
+      responses:
+        "200":
+          description: Portal operacional.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "503":
+          description: Configuração de adapters inválida (mensagem com nomes de variáveis, sem valores).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroPadrao"
+
+  /api/calcular:
+    post:
+      tags: [Cálculo (motores oficiais)]
+      operationId: calcularOperacao
+      summary: Repassa a operação ao motor do regime regular
+      description: |
+        Repasse do `OperacaoInput` oficial ao `TaxEnginePort`. Com `TAX_ENGINE=local` o cálculo roda no processo do
+        portal; com `TAX_ENGINE=rfb-http` é encaminhado ao motor oficial em `RTC_API_URL`. Erros de negócio do motor
+        (400, 404, 422) voltam no formato `ProblemDetailBody`, com o mesmo status HTTP. Headers `x-calc-*` são repassados.
+      parameters:
+        - name: modo
+          in: query
+          required: false
+          description: "`observabilidade` (padrão; erros por item, HTTP 200) ou `regime-geral` (primeiro erro falha a requisição)."
+          schema:
+            type: string
+            enum: [observabilidade, regime-geral]
+            default: observabilidade
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperacaoInput"
+      responses:
+        "200":
+          description: Cálculo concluído. O corpo depende de `modo`.
+          headers:
+            x-calc-app-version:
+              description: Versão do motor que calculou.
+              schema: { type: string }
+            x-calc-db-version:
+              description: Versão da base de dados do motor.
+              schema: { type: string }
+            x-warning-dados-simulados:
+              description: Presente quando há valores informados pelo usuário (estado CALCULO_SIMULADO).
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ObservabilidadeROCDomain"
+                  - $ref: "#/components/schemas/ROCDomain"
+        "400":
+          description: "Modo inválido (ErroPadrao, `MODO_INVALIDO`), corpo inválido, ou erro de validação do motor (ProblemDetailBody)."
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErroPadrao"
+                  - $ref: "#/components/schemas/ProblemDetailBody"
+        "404":
+          description: Entidade não encontrada no motor (ProblemDetailBody).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetailBody"
+        "413":
+          $ref: "#/components/responses/CorpoGrande"
+        "415":
+          $ref: "#/components/responses/TipoNaoSuportado"
+        "422":
+          description: Regra de negócio do motor (ProblemDetailBody).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetailBody"
+        "501":
+          $ref: "#/components/responses/MotorLocalNaoValidado"
+        "500":
+          $ref: "#/components/responses/ErroInterno"
+
+  /api/simples:
+    post:
+      tags: [Cálculo (motores oficiais)]
+      operationId: calcularSimplesNacional
+      summary: Repassa a operação ao motor do Simples Nacional
+      description: |
+        Repasse ao `SimplesEnginePort`. Com `SIMPLES_ENGINE=local`, o cálculo roda no portal; com `rfb-http`, é encaminhado
+        ao motor oficial em `RTC_SIMPLES_API_URL`. O contrato padrão (`nao-assistido`) recebe as alíquotas efetivas
+        declaradas pelo fornecedor (ADR-005).
+      parameters:
+        - name: contrato
+          in: query
+          required: false
+          description: "`nao-assistido` (padrão) ou `classico` (alíquotas por item; marcado como obsoleto no motor oficial, mas ativo)."
+          schema:
+            type: string
+            enum: [nao-assistido, classico]
+            default: nao-assistido
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/OperacaoSimplesNaoAssistidaInput"
+                - $ref: "#/components/schemas/OperacaoSimplesInput"
+      responses:
+        "200":
+          description: Cálculo concluído (ObservabilidadeSimplesDomain).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ObservabilidadeSimplesDomain"
+        "400":
+          description: Contrato inválido (`CONTRATO_INVALIDO`), corpo inválido, ou erro do motor (ProblemDetail).
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErroPadrao"
+                  - $ref: "#/components/schemas/ProblemDetail"
+        "413":
+          $ref: "#/components/responses/CorpoGrande"
+        "415":
+          $ref: "#/components/responses/TipoNaoSuportado"
+        "422":
+          description: Regra de negócio do motor (ProblemDetail).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "501":
+          $ref: "#/components/responses/MotorLocalNaoValidado"
+        "500":
+          $ref: "#/components/responses/ErroInterno"
+
+  /api/equalizar:
+    post:
+      tags: [Equalizador]
+      operationId: equalizarPropostas
+      summary: Compara de 1 a 3 propostas pelo custo líquido
+      description: |
+        Calcula, por item, os tributos CBS/IBS/IS pelo motor configurado, os créditos recuperáveis e o ranking das
+        propostas. Indeterminações (inclusive `MOTOR_LOCAL_NAO_VALIDADO`) aparecem como `INDETERMINADO` no resultado,
+        com HTTP 200.
+
+        **Análise de fornecedores (Fase 2, todos os campos opcionais):** por proposta do Simples Nacional o resultado
+        traz `comparacaoRegime` (diferença de crédito por regime), `simulacaoHibrida` (se `simularHibrido`), além de
+        `impacto`, `classificacao` (só com `regraClassificacao`), `avisoSituacaoFiscal` (crédito > 0) e a verificação
+        fiscal ecoada. Valores não determináveis saem como a string `INDETERMINADO`, nunca como zero.
+
+        **Classificação por custo líquido (Fase 3):** o gatilho de NEGOCIAR usa `impacto.diferencaCustoLiquidoVsMelhor`
+        (custo líquido da proposta − o da melhor do ranking; a melhor tem 0), só avaliável com ranking comparável. A
+        diferença de crédito por regime (`comparacaoRegime`, `impacto.diferencaCreditoRegime`) é apenas informativa.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EntradaEqualizador"
+      responses:
+        "200":
+          description: Resultado do equalizador, com a proveniência da base de referência.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultadoEqualizador"
+        "400":
+          description: Entrada inválida pelo schema zod (`ENTRADA_INVALIDA`, com `detalhes`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroPadrao"
+        "413":
+          $ref: "#/components/responses/CorpoGrande"
+        "415":
+          $ref: "#/components/responses/TipoNaoSuportado"
+        "422":
+          description: "Regra de domínio da entrada (ex.: `DATA_INVALIDA`, `MUNICIPIO_FORA_DA_UF`, `NCM_NBS_EXCLUSIVOS`; Fase 2: `HIBRIDO_SOMENTE_SIMPLES`, `PRECO_RENEGOCIADO_SEM_SIMULACAO`, `PRECO_RENEGOCIADO_TAMANHO`, `PRECO_RENEGOCIADO_INVALIDO`, `VOLUME_ANUAL_INVALIDO`, `DATA_VERIFICACAO_INVALIDA`, `REGRA_CLASSIFICACAO_INVALIDA`, `REGRA_CAMPO_DESCONTINUADO`, `JUSTIFICATIVA_DECISAO_OBRIGATORIA`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroPadrao"
+        "500":
+          $ref: "#/components/responses/ErroInterno"
+
+  /api/auditar-nfe:
+    post:
+      tags: [Auditoria de NF-e]
+      operationId: auditarNfe
+      summary: Valida a NF-e contra o XSD oficial e recalcula pelo motor
+      description: |
+        Entrada por `multipart/form-data` (campo `file`) ou JSON (`xml`). Zero retenção: o XML não é gravado nem logado.
+        XML malformado, sem `infNFe` ou com DOCTYPE não gera erro HTTP: vem como `statusGeral: NAO_VERIFICAVEL`.
+        XML que não valida no XSD (ex.: elementos fora da ordem do leiaute) NÃO bloqueia a auditoria dos valores: vem `estruturaValida: false`
+        e o achado `ESTRUTURA_FORA_DO_LEIAUTE`; os itens decidem o `statusGeral`.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: XML da NF-e (até 5 MiB).
+                aliquotas:
+                  type: string
+                  description: JSON com `aliquotasNominaisInformadas` (ver `AliquotasNominaisInformadas`).
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EntradaAuditoria"
+      responses:
+        "200":
+          description: Resultado da auditoria (ResultadoAuditoria).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultadoAuditoria"
+        "400":
+          description: "Multipart inválido (`MULTIPART_INVALIDO`), arquivo ausente (`ARQUIVO_OBRIGATORIO`), JSON inválido ou schema inválido."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroPadrao"
+        "413":
+          description: Arquivo acima de 5 MiB (`ARQUIVO_GRANDE_DEMAIS`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroPadrao"
+        "415":
+          $ref: "#/components/responses/TipoNaoSuportado"
+        "422":
+          description: "Alíquotas nominais informadas para fato gerador em 2026 (`ALIQUOTAS_NOMINAIS_NAO_ADMITIDAS_2026`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroPadrao"
+        "500":
+          $ref: "#/components/responses/ErroInterno"
+        "503":
+          description: "Validador de XSD indisponível (`VALIDADOR_XSD_INDISPONIVEL`): XSDs ilegíveis ou xmllint-wasm não carregou."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroPadrao"
+
+  /api/consultar-nfe:
+    post:
+      tags: [Auditoria de NF-e]
+      operationId: consultarNfePorChave
+      summary: Valida a chave de acesso e consulta o XML no provedor, se configurado
+      description: |
+        Valida o formato (44 dígitos) e o DV (módulo 11). Sem `NFE_API_URL` e `NFE_API_KEY`, responde `configurado: false`.
+        **O contrato do provedor é uma suposição do código** (ver `docs/API_MAP.md` §4.4).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsultaNfeRequest"
+      responses:
+        "200":
+          description: Resultado da consulta (configurado ou não).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsultaNfeResponse"
+        "400":
+          description: "Entrada inválida (`ENTRADA_INVALIDA`) ou tamanho de chave diferente de 44 (`CHAVE_TAMANHO_INVALIDO`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroPadrao"
+        "422":
+          description: "DV da chave inválido (`CHAVE_DV_INVALIDO`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroPadrao"
+        "500":
+          $ref: "#/components/responses/ErroInterno"
+
+  /api/parse-quote:
+    post:
+      tags: [Propostas]
+      operationId: extrairProposta
+      summary: Extrai campos estruturados de uma proposta comercial
+      description: |
+        A LLM (se configurada) só propõe; a pós-validação em código decide (ADR-004). Todo campo preenchido traz `trecho`,
+        cópia literal do documento. Sem IA, ou se a IA falhar, usa a heurística local (`adapter.tipo: heuristica`).
+        **Esta rota devolve `erro` como string**, diferente das demais.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: PDF, XLSX/XLS, CSV ou DOCX (até 5 MiB).
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ParseQuoteRequest"
+      responses:
+        "200":
+          description: Proposta extraída.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParseQuoteResponse"
+        "400":
+          description: Corpo inválido, arquivo sem campo `file`, ou JSON sem `texto`. Também tipos de arquivo recusados pelo extrator.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroPadrao"
+        "413":
+          description: Arquivo acima de 5 MiB ou texto acima de 500.000 caracteres.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroPadrao"
+        "415":
+          description: Content-Type não suportado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroPadrao"
+        "500":
+          description: Falha interna. A mensagem não contém conteúdo do documento.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroPadrao"
+
+  /api/referencia/ufs:
+    get:
+      tags: [Referência]
+      operationId: listarUfs
+      summary: UFs da tabela oficial
+      responses:
+        "200":
+          description: Lista de UFs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UfsResponse"
+        "500":
+          $ref: "#/components/responses/ErroInterno"
+
+  /api/referencia/municipios:
+    get:
+      tags: [Referência]
+      operationId: listarMunicipios
+      summary: Municípios de uma UF (código IBGE)
+      parameters:
+        - name: uf
+          in: query
+          required: true
+          description: Sigla da UF (2 letras; convertida para maiúsculas).
+          schema:
+            type: string
+            pattern: "^[A-Za-z]{2}$"
+      responses:
+        "200":
+          description: Municípios da UF.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MunicipiosResponse"
+        "400":
+          description: UF ausente ou inválida (`UF_OBRIGATORIA`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroPadrao"
+        "404":
+          description: UF fora da tabela oficial (`UF_NAO_ENCONTRADA`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroPadrao"
+        "500":
+          $ref: "#/components/responses/ErroInterno"
+
+  /api/referencia/ncm-nbs:
+    get:
+      tags: [Referência]
+      operationId: buscarNcmNbs
+      summary: Busca NCM/NBS vigentes na data
+      description: A data é obrigatória. Não há data padrão.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Código (dígitos) ou descrição. Mínimo de 2 caracteres.
+          schema:
+            type: string
+            minLength: 2
+        - name: data
+          in: query
+          required: true
+          description: Data do fato gerador, `AAAA-MM-DD`.
+          schema:
+            type: string
+            format: date
+        - name: tipo
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [NCM, NBS]
+        - name: limite
+          in: query
+          required: false
+          description: Quantidade de resultados (1 a 100; padrão 20).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Itens encontrados.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NcmNbsResponse"
+        "400":
+          description: "Parâmetro inválido (`TERMO_OBRIGATORIO`, `DATA_INVALIDA`, `TIPO_INVALIDO`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroPadrao"
+        "500":
+          $ref: "#/components/responses/ErroInterno"
+
+  /api/referencia/classificacoes:
+    get:
+      tags: [Referência]
+      operationId: classificacoesPorNcmNbs
+      summary: cClassTrib vinculadas ao NCM ou NBS na data
+      description: |
+        Aplica a regra oficial de vínculo (tpDoc 55 para NCM, 91 para NBS). `INDETERMINADO` bloqueia a escolha na UI.
+      parameters:
+        - name: codigo
+          in: query
+          required: true
+          description: NCM com 8 dígitos ou NBS com 9.
+          schema:
+            type: string
+        - name: data
+          in: query
+          required: true
+          description: Data do fato gerador, `AAAA-MM-DD`.
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Classificações (status OK) ou indeterminação.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClassificacoesResponse"
+        "400":
+          description: "Parâmetro ausente ou inválido (`CODIGO_OBRIGATORIO`, `DATA_INVALIDA`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroPadrao"
+        "500":
+          $ref: "#/components/responses/ErroInterno"
+
+components:
+  responses:
+    CorpoGrande:
+      description: Corpo acima do limite (`CORPO_GRANDE_DEMAIS`; 2 MiB em JSON comum).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErroPadrao"
+    TipoNaoSuportado:
+      description: Content-Type não suportado (`TIPO_NAO_SUPORTADO`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErroPadrao"
+    MotorLocalNaoValidado:
+      description: |
+        O motor local não garante fidelidade ao oficial para esta entrada (`MOTOR_LOCAL_NAO_VALIDADO`). Use
+        `TAX_ENGINE=rfb-http` / `SIMPLES_ENGINE=rfb-http` ou bloqueie a decisão.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErroPadrao"
+    ErroInterno:
+      description: Falha interna (`ERRO_INTERNO`). Só o nome do erro é registrado no servidor.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErroPadrao"
+
+  schemas:
+    # ---------- erros e comuns ----------
+    ErroPadrao:
+      type: object
+      required: [erro]
+      properties:
+        erro:
+          type: object
+          required: [codigo, mensagem]
+          properties:
+            codigo:
+              type: string
+              description: "Código estável (ex.: `ENTRADA_INVALIDA`, `ERRO_INTERNO`, ou código de domínio)."
+            mensagem:
+              type: string
+            campo:
+              type: string
+              description: Caminho do campo com erro, quando aplicável.
+            detalhes:
+              type: array
+              items:
+                type: object
+                required: [campo, mensagem]
+                properties:
+                  campo: { type: string, description: "Caminho do campo (ex.: `itens.0.ncm`)." }
+                  mensagem: { type: string }
+    Indeterminado:
+      type: object
+      description: Resultado que não pode ser determinado a partir das fontes oficiais. A UI bloqueia a decisão.
+      required: [status, codigo, mensagem]
+      properties:
+        status:
+          type: string
+          const: INDETERMINADO
+        codigo:
+          type: string
+          description: "Código estável (ex.: `NCM_NAO_ENCONTRADO`, `CONSULTA_INDISPONIVEL`)."
+        mensagem:
+          type: string
+        acao:
+          type: string
+          description: Ação recomendada ao comprador.
+    Proveniencia:
+      type: object
+      required: [fonte, versao, adapter]
+      properties:
+        fonte:
+          type: string
+          description: "Identificação da fonte oficial, ex.: `ReceitaFederal/calculadora-rtc-regime-regular`."
+        versao:
+          type: string
+          description: "SHA do repositório oficial e versão da base (ex.: `<sha>+base:<versao>`), ou `nao-implementado`."
+        adapter:
+          type: string
+          description: "Adapter que produziu o resultado (ex.: `snapshot`, `local-rtc`, `rfb-http`)."
+    Decimal:
+      description: Valor decimal como texto (preferido) ou número JSON. Trafega como texto para não perder precisão.
+      oneOf:
+        - type: string
+        - type: number
+
+    # ---------- saúde ----------
+    HealthResponse:
+      type: object
+      required: [status, adapters, proveniencia]
+      properties:
+        status:
+          type: string
+          const: ok
+        adapters:
+          type: object
+          required: [motorRegimeRegular, motorSimples, dadosReferencia, validadorXml, consultaNfe, extratorPropostas]
+          properties:
+            motorRegimeRegular: { type: string, description: "`local-rtc` ou `rfb-http`." }
+            motorSimples: { type: string, description: "`local` ou `rfb-http`." }
+            dadosReferencia: { type: string, description: "`snapshot` (ou `rfb-http`, stub)." }
+            validadorXml: { type: string, description: "`xsd-oficial-rfb`." }
+            consultaNfe:
+              type: object
+              required: [id, configurado]
+              properties:
+                id: { type: string }
+                configurado: { type: boolean }
+            extratorPropostas:
+              type: object
+              required: [id, tipo]
+              properties:
+                id: { type: string, description: "`anthropic`, `openai-compatible` ou `heuristic`." }
+                tipo: { type: string, enum: [ia, heuristica] }
+        proveniencia:
+          $ref: "#/components/schemas/Proveniencia"
+
+    # ---------- motor do regime regular (contrato oficial) ----------
+    OperacaoInput:
+      type: object
+      description: Operação do regime regular no formato oficial (`OperacaoInput`). Validações do motor são aplicadas na resposta.
+      required: [id, versao, municipio, itens]
+      properties:
+        id: { type: string, description: Identificador da operação. }
+        versao: { type: string, description: Versão do leiaute enviada pelo chamador. }
+        dhFatoGerador: { type: [string, "null"], description: Data/hora do fato gerador. }
+        dataHoraEmissao: { type: [string, "null"] }
+        municipio: { type: integer, description: Código IBGE do município. }
+        uf: { type: [string, "null"] }
+        tpDoc: { type: [integer, "null"], description: "Tipo de documento (55 = NF-e, 91 = NFS-e)." }
+        gCompraGov:
+          type: [object, "null"]
+          properties:
+            tpEnteGov: { type: integer, minimum: 1, maximum: 6 }
+            tpOperGov: { type: [integer, "null"], minimum: 1, maximum: 5 }
+        itens:
+          type: array
+          items:
+            $ref: "#/components/schemas/ItemOperacaoInput"
+    ItemOperacaoInput:
+      type: object
+      required: [numero, cst, cClassTrib]
+      properties:
+        numero: { type: integer }
+        ncm: { type: [string, "null"] }
+        nbs: { type: [string, "null"] }
+        cst: { type: string }
+        cClassTrib: { type: string }
+        baseCalculo: { $ref: "#/components/schemas/Decimal" }
+        quantidade: { $ref: "#/components/schemas/Decimal" }
+        unidade: { type: [string, "null"] }
+        impostoSeletivo:
+          type: [object, "null"]
+          description: "`{cst, cClassTribIS, baseCalculo, quantidade?, unidade?, impostoInformado?}`."
+        tributacaoRegular:
+          type: [object, "null"]
+          description: "`{cst, cClassTrib}` (grupo de tributação regular, para suspensão ou desoneração)."
+        gComponentesBC:
+          type: [object, "null"]
+          description: Componentes da base de cálculo. **Não suportado pelo motor local** (ver `docs/CONFORMIDADE.md` §3.2).
+        aliquotasNominais:
+          type: [object, "null"]
+          description: "`{cbs?, ibsEstadual?, ibsMunicipal?, impostoSeletivo?: {adValorem?, adRem?}}`, em pontos percentuais. Obrigatórias a partir de 2027 conforme o tratamento (regra do motor)."
+    ObservabilidadeROCDomain:
+      type: object
+      description: Resposta de `modo=observabilidade`. Erros por item, com HTTP 200.
+      required: [objetos]
+      properties:
+        oper: { type: object }
+        objetos:
+          type: array
+          items:
+            type: object
+            required: [nObj, estadoItem]
+            properties:
+              nObj: { type: integer }
+              estadoItem:
+                type: string
+                enum: [CALCULADO, NAO_IMPLEMENTADO, INCONSISTENCIA_ENTRADA, FALHA_TECNICA, CALCULO_SIMULADO]
+              tribCalc: { type: object, description: "`IS` e `IBSCBS` (CST, cClassTrib, gIBSCBS, memoriaCalculo)." }
+              erros: { type: array, items: { $ref: "#/components/schemas/ErroDetalheOficial" } }
+        total: { type: object, description: "`tribCalc.ISTot` e `tribCalc.IBSCBSTot`." }
+    ROCDomain:
+      type: object
+      description: Resposta de `modo=regime-geral`. O primeiro erro de item falha a requisição.
+      required: [objetos]
+      properties:
+        oper: { type: object }
+        objetos:
+          type: array
+          items:
+            type: object
+            required: [nObj, calculoSimulado]
+            properties:
+              nObj: { type: integer }
+              tribCalc: { type: object }
+              calculoSimulado: { type: boolean }
+        total: { type: object }
+    ErroDetalheOficial:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        code: { type: string, description: "Código do motor, ex.: `REG-004`, `VAL-008`, `CAL-007`." }
+        pointer: { type: string, description: "Caminho JSON do campo (ponto, ex.: `#/itens/0/impostoSeletivo.cClassTrib`)." }
+        detail: { type: string }
+    ProblemDetailBody:
+      type: object
+      description: Erro HTTP do motor oficial (RFC 9457 em estilo Problem Details).
+      required: [type, title, status, detail, instance, timestamp]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        timestamp: { type: string }
+        errors: { type: array, items: { $ref: "#/components/schemas/ErroDetalheOficial" } }
+
+    # ---------- simples nacional (contrato oficial) ----------
+    OperacaoSimplesNaoAssistidaInput:
+      type: object
+      description: Contrato `nao-assistido`. As alíquotas efetivas são informadas pelo comprador (ADR-005).
+      properties:
+        id: { type: [string, "null"] }
+        versao: { type: [string, "null"] }
+        data: { type: [string, "null"], description: "`AAAA-MM-DD`." }
+        tpDoc: { type: [string, "null"] }
+        CRT: { type: [string, "null"] }
+        tpRegimeIBSCBS: { type: [string, "null"] }
+        opSimpNac: { type: [string, "null"] }
+        regApIBSCBSSN: { type: [string, "null"] }
+        regApTribSN: { type: [string, "null"] }
+        tpEnteGov: { type: [string, "null"] }
+        aliquotasEfetivas:
+          type: [object, "null"]
+          description: "`{fatorR?, impedimentoSublimite?, anexoI..anexoV}`. Anexos I e II: `{pCBSSN, pIBSSN}`. Anexos III a V: `{pCBSSN, pIBSSN, semRedistribuicaoISS?}`."
+        itens:
+          type: array
+          items:
+            type: [object, "null"]
+            description: "`{numero?, cAtivSN?, cClassTrib?, NCM?, NBS?, baseCalculo?, valorImpostoSeletivo?, tribISSQN?, tpRetISSQN?, tpBM?}`."
+    OperacaoSimplesInput:
+      type: object
+      description: Contrato clássico (`classico`), com alíquotas por item.
+      properties:
+        id: { type: [string, "null"] }
+        versao: { type: [string, "null"] }
+        data: { type: [string, "null"] }
+        tpDoc: { type: [string, "null"] }
+        CRT: { type: [string, "null"] }
+        tpRegimeIBSCBS: { type: [string, "null"] }
+        tpEnteGov: { type: [string, "null"] }
+        itens:
+          type: array
+          items:
+            type: [object, "null"]
+            description: "`{numero?, cAtivSN?, cClassTrib?, NCM?, NBS?, baseCalculo?, valorImpostoSeletivo?, pIBSSN?, pCBSSN?}`."
+    ObservabilidadeSimplesDomain:
+      type: object
+      properties:
+        oper: { type: object }
+        resolucaoAliquotas:
+          type: object
+          description: Por item, regra aplicada, anexo, tipo de alíquota e motivo da resolução.
+        objetos:
+          type: array
+          items:
+            type: object
+            properties:
+              nObj: { type: integer }
+              estadoItem:
+                type: string
+                enum: [CALCULADO, NAO_CALCULADO, NAO_IMPLEMENTADO, INCONSISTENCIA_ENTRADA, FALHA_TECNICA]
+              motivoEstado:
+                type: object
+                properties:
+                  codigo:
+                    type: string
+                    enum: [REGIME_SOMENTE_RECEITA, CATIVSN_AUSENTE, CATIVSN_DESCONHECIDO, CATIVSN_INADMISSIVEL_NO_DOCUMENTO, ANEXO_SEM_ALIQUOTA_CBS]
+                  descricao: { type: string }
+              tribCalc: { type: object }
+              erros: { type: array, items: { $ref: "#/components/schemas/ErroDetalheOficial" } }
+        total: { type: object }
+    ProblemDetail:
+      type: object
+      description: Erro do motor do Simples (estilo Problem Details).
+      required: [type, title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        timestamp: { type: string }
+        errors: { type: array, items: { $ref: "#/components/schemas/ErroDetalheOficial" } }
+
+    # ---------- equalizador ----------
+    AliquotaNominalInformada:
+      type: object
+      required: [valor, citacao]
+      additionalProperties: false
+      properties:
+        valor:
+          $ref: "#/components/schemas/Decimal"
+          description: Pontos percentuais. Até 3 inteiros e 4 decimais, entre 0 e 100.
+        citacao:
+          type: string
+          minLength: 1
+          description: Citação do ato legal de origem. O domínio exige no mínimo 5 caracteres (`CITACAO_OBRIGATORIA`).
+    AliquotasNominaisInformadas:
+      type: object
+      additionalProperties: false
+      properties:
+        cbs: { $ref: "#/components/schemas/AliquotaNominalInformada" }
+        ibsUf: { $ref: "#/components/schemas/AliquotaNominalInformada" }
+        ibsMun: { $ref: "#/components/schemas/AliquotaNominalInformada" }
+        isAdValorem: { $ref: "#/components/schemas/AliquotaNominalInformada" }
+        isAdRem: { $ref: "#/components/schemas/AliquotaNominalInformada" }
+    ImpostoSeletivoItem:
+      type: object
+      required: [cst, cClassTribIS, baseCalculo]
+      properties:
+        cst: { type: string }
+        cClassTribIS: { type: string }
+        baseCalculo: { $ref: "#/components/schemas/Decimal" }
+        quantidade: { $ref: "#/components/schemas/Decimal" }
+        unidade: { type: string }
+        impostoInformado: { $ref: "#/components/schemas/Decimal" }
+    ItemProposta:
+      type: object
+      description: "Item da proposta (`additionalProperties: false`). Exatamente um entre `ncm` e `nbs`."
+      required: [cst, cClassTrib, descricao, quantidade, unidade, valorOperacao]
+      additionalProperties: false
+      properties:
+        ncm: { type: string, description: "NCM com 8 dígitos." }
+        nbs: { type: string, description: "NBS com 9 dígitos." }
+        cst: { type: string }
+        cClassTrib: { type: string }
+        descricao: { type: string, minLength: 1 }
+        quantidade: { $ref: "#/components/schemas/Decimal" }
+        unidade: { type: string, minLength: 1 }
+        valorOperacao:
+          $ref: "#/components/schemas/Decimal"
+          description: Valor unitário SEM CBS/IBS. Não há gross-up.
+        impostoSeletivo: { $ref: "#/components/schemas/ImpostoSeletivoItem" }
+        tributacaoRegular:
+          type: object
+          properties:
+            cst: { type: string }
+            cClassTrib: { type: string }
+        cAtivSN: { type: string, description: "Atividade do Simples do fornecedor, quando aplicável." }
+    PropostaEqualizador:
+      type: object
+      required: [fornecedor, uf, regime, itens]
+      additionalProperties: false
+      properties:
+        fornecedor: { type: string, minLength: 1 }
+        cnpj: { type: string }
+        uf: { type: string, minLength: 2, maxLength: 2 }
+        regime: { type: string, enum: [REGULAR, SIMPLES_NACIONAL] }
+        aliquotasEfetivasSimples:
+          type: object
+          description: "Opcional no schema. Sem ele, a proposta de fornecedor do Simples fica sem crédito determinável e fora do ranking (ADR-005). Quando informado, `referencia` é obrigatória (ex.: identificação da declaração PGDAS-D)."
+          required: [cbs, ibs, referencia]
+          additionalProperties: false
+          properties:
+            cbs: { $ref: "#/components/schemas/Decimal" }
+            ibs: { $ref: "#/components/schemas/Decimal" }
+            referencia: { type: string, minLength: 1 }
+        itens:
+          type: array
+          minItems: 1
+          maxItems: 990
+          items:
+            $ref: "#/components/schemas/ItemProposta"
+        simularHibrido:
+          type: boolean
+          description: "Só fornecedor do Simples (senão 422 `HIBRIDO_SOMENTE_SIMPLES`). Simula o Simples híbrido: CBS/IBS destacados pelo regime regular, por fora do preço (regime de apuração SOMENTE_RECEITA da tabela oficial; ADR-006)."
+        precoRenegociadoHibrido:
+          type: array
+          maxItems: 990
+          description: "Valor UNITÁRIO (sem CBS/IBS) renegociado por item, na ordem de `itens`; `null` mantém o valor proposto. Exige `simularHibrido`. Sem ele, o cenário usa o mesmo valor proposto (rótulo obrigatório)."
+          items:
+            oneOf:
+              - type: string
+              - type: number
+              - type: "null"
+        volumeAnualEstimado:
+          $ref: "#/components/schemas/Decimal"
+          description: "R$ por ano, mesma base do valor da operação da cotação (sem CBS/IBS), > 0. Habilita a projeção linear."
+        criticidade: { type: string, enum: [ALTA, MEDIA, BAIXA] }
+        decisaoComprador:
+          type: string
+          enum: [NEGOCIAR, APOIAR, MONITORAR, SUBSTITUIR]
+          description: "Decisão do comprador. SUBSTITUIR nunca é sugerido pelo portal."
+        justificativaDecisao:
+          type: string
+          description: "Obrigatória (mín. 5 caracteres) quando a decisão é SUBSTITUIR, difere da sugestão ou não há sugestão (422 `JUSTIFICATIVA_DECISAO_OBRIGATORIA`)."
+        verificacaoFiscalComprador:
+          type: object
+          description: "Verificação de situação fiscal feita pelo comprador fora do portal. Apenas ecoada (rótulo \"informado pelo comprador, não verificado pelo portal\"); não altera cálculo."
+          required: [fonte, data]
+          additionalProperties: false
+          properties:
+            fonte: { type: string, minLength: 1 }
+            data: { type: string, format: date }
+    RegraClassificacao:
+      type: object
+      description: "Regra configurável de classificação. Sem regra, ou sem nenhum critério preenchido, `classificacao` é null com motivo \"regra não configurada\". Nenhum limite é embutido no portal."
+      additionalProperties: false
+      properties:
+        limiteDiferencaCustoLiquidoPercentual:
+          $ref: "#/components/schemas/Decimal"
+          description: "Pontos percentuais sobre o custo líquido da melhor proposta do ranking (ex.: 1.5 = 1,5%). NEGOCIAR se a diferença de custo líquido da proposta vs. a melhor (4 casas) for ≥ limite. Exige ranking comparável."
+        limiteDiferencaCreditoPercentual:
+          deprecated: true
+          description: "DESCONTINUADO: diferença de crédito não é economia. Se enviado, a API responde 422 `REGRA_CAMPO_DESCONTINUADO` (não há conversão silenciosa); use `limiteDiferencaCustoLiquidoPercentual`."
+        limiteImpactoAnual:
+          $ref: "#/components/schemas/Decimal"
+          description: "R$ por ano. NEGOCIAR se a diferença de custo líquido vs. a melhor proposta, projetada ao ano (linear), for ≥ limite; exige `volumeAnualEstimado` e ranking comparável."
+        criticidadesQueExigemNegociacao:
+          type: array
+          maxItems: 3
+          items: { type: string, enum: [ALTA, MEDIA, BAIXA] }
+          description: "NEGOCIAR se a criticidade da proposta está na lista e a diferença de custo líquido vs. a melhor proposta é > 0."
+    ValorOuIndeterminado:
+      description: "Decimal em texto, ou a string `INDETERMINADO` quando não determinável pelas fontes oficiais (nunca assume zero)."
+      type: string
+    ComparacaoRegime:
+      type: object
+      description: "INFORMATIVA (não é critério de classificação). Diferença de crédito por regime: o crédito que o comprador teria se este fornecedor apurasse IBS/CBS no regime regular (mesma operação, mesma regra de crédito), menos o crédito obtido. Fornecedor regular OK: obtido = regular, diferença \"0.00\" por definição; regular INDETERMINADO segue INDETERMINADO."
+      properties:
+        status: { type: string, enum: [OK, INDETERMINADO] }
+        rotulo: { type: string, const: "Diferença de crédito por regime" }
+        descricao: { type: string }
+        creditoObtido: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+        creditoRegimeRegular: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+        diferencaCredito: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+        diferencaPercentualSobreValor: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+        valorOperacaoBase: { type: string }
+        observacao: { type: string, description: "Diferença de crédito não é economia: o fornecedor do regime regular destaca CBS/IBS por fora do preço. Compare o custo líquido." }
+        custoLiquidoAtual: { type: string, description: "Custo líquido da proposta como está (quando determinável)." }
+        custoLiquidoRegimeRegularMesmoValor: { type: string, description: "Custo líquido do cálculo regular com o mesmo valor da operação (quando determinável)." }
+        origemAliquotasRegimeRegular: { type: string }
+        motivo: { type: string }
+        acao: { type: string }
+    SimulacaoHibrida:
+      type: object
+      description: "Cenário Simples híbrido (ADR-006). Tributos destacados pelo regime regular, por fora do preço; impacto no fornecedor é sempre NAO_DETERMINAVEL."
+      properties:
+        status: { type: string, enum: [OK, INDETERMINADO] }
+        indeterminacoes: { type: array, items: { type: object } }
+        enquadramentoOficial:
+          type: [object, "null"]
+          description: "Linha oficial lida do snapshot (RASN_IN_CALCULA_TRIBUTOS = 0; hoje SOMENTE_RECEITA) com a referência ao Java oficial."
+        rotuloPreco: { type: string, description: "\"mesmo valor da operação proposto — ajuste se o fornecedor renegociar\" quando não há preço renegociado." }
+        precoRenegociadoInformado: { type: boolean }
+        valorOperacao: { type: [string, "null"] }
+        tributosDestacados: { type: [object, "null"] }
+        totalDesembolsado: { type: [string, "null"] }
+        creditoRecuperavel: { type: [string, "null"] }
+        creditoCondicionado: { type: [string, "null"] }
+        custoLiquido: { type: [string, "null"] }
+        cenarioAtual:
+          type: object
+          properties:
+            creditoRecuperavel: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+            custoLiquido: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+        ganhoCredito: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+        deltaCustoLiquido: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+        valorOperacaoEquilibrio: { $ref: "#/components/schemas/ValorOuIndeterminado", description: "custoLiquidoAtual × (valorOperacaoHíbrido ÷ custoLiquidoHíbrido), só com saídas do motor. Aproximação linear; INDETERMINADO se algum termo for indeterminado ou zero." }
+        rotuloValorOperacaoEquilibrio: { type: string }
+        compradorSemCredito: { type: [object, "null"] }
+        impactoFornecedor: { type: string, const: NAO_DETERMINAVEL }
+        mensagemImpactoFornecedor: { type: string }
+        ressalvas: { type: array, items: { type: string } }
+        avisos: { type: array, items: { type: string } }
+        avisoSituacaoFiscal: { type: [string, "null"] }
+    DiferencaCustoLiquidoVsMelhor:
+      type: object
+      description: "Custo líquido da proposta − custo líquido da melhor proposta do ranking (gatilho de NEGOCIAR). Só existe com ranking comparável e a proposta nele; senão `status: NAO_AVALIADO` com o motivo do ranking. A melhor proposta tem diferença 0."
+      properties:
+        status: { type: string, enum: [OK, NAO_AVALIADO] }
+        motivo: { type: string, description: "Presente quando NAO_AVALIADO (motivo do ranking)." }
+        melhor:
+          type: [object, "null"]
+          properties:
+            indice: { type: integer }
+            fornecedor: { type: string }
+            custoLiquido: { type: string }
+        custoLiquidoProposta: { type: [string, "null"] }
+        diferenca: { type: [string, "null"], description: "R$ (≥ 0)." }
+        percentual: { type: [string, "null"], description: "% sobre o custo líquido da melhor (4 casas); null com `motivoPercentual` se a base for zero." }
+        motivoPercentual: { type: string }
+        projecaoAnual:
+          type: [object, "null"]
+          description: "null sem `volumeAnualEstimado`. Diferença × (volume anual ÷ valor da operação da cotação)."
+          properties:
+            rotulo: { type: string, const: "projeção linear a partir desta cotação" }
+            diferencaAnual: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+    MetricasImpacto:
+      type: object
+      properties:
+        status: { type: string, enum: [OK, INDETERMINADO] }
+        motivo: { type: string }
+        criticidade: { type: [string, "null"], enum: [ALTA, MEDIA, BAIXA, null] }
+        creditoRecuperavelCotacao: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+        diferencaCreditoRegime: { type: [string, "null"], description: "INFORMATIVA, não é critério de classificação. null = não se aplica (fornecedor regular)." }
+        diferencaCustoLiquidoVsMelhor: { $ref: "#/components/schemas/DiferencaCustoLiquidoVsMelhor" }
+        volumeAnualEstimado: { type: [string, "null"] }
+        fatorProjecao: { type: [string, "null"], description: "volume anual ÷ valor da operação da cotação (8 casas, exibição)." }
+        projecaoAnual:
+          type: [object, "null"]
+          description: "null sem volume informado."
+          properties:
+            rotulo: { type: string, const: "projeção linear a partir desta cotação" }
+            creditoRecuperavelAnual: { $ref: "#/components/schemas/ValorOuIndeterminado" }
+            diferencaCreditoRegimeAnual: { type: [string, "null"] }
+    Classificacao:
+      type: object
+      properties:
+        sugerida: { type: [string, "null"], enum: [NEGOCIAR, APOIAR, MONITORAR, null], description: "SUBSTITUIR nunca é sugerido." }
+        motivoSemSugestao: { type: string }
+        justificativa: { type: array, items: { type: string }, description: "Cada critério avaliado, com valores e limites." }
+        regraAplicada: { type: object }
+        substituirRequerConfirmacao: { type: boolean, const: true }
+        decisaoComprador: { type: string, enum: [NEGOCIAR, APOIAR, MONITORAR, SUBSTITUIR] }
+        justificativaDecisao: { type: string }
+    EntradaEqualizador:
+      type: object
+      required: [dataFatoGerador, compradorRegime, compradorUf, compradorMunicipioIbge, finalidadeUsoConsumoPessoal, propostas]
+      additionalProperties: false
+      properties:
+        dataFatoGerador:
+          type: string
+          format: date
+          description: "`AAAA-MM-DD`. Data inválida → 422 `DATA_INVALIDA`."
+        compradorRegime: { type: string, enum: [REGULAR, SIMPLES_NACIONAL] }
+        compradorUf: { type: string, minLength: 2, maxLength: 2 }
+        compradorMunicipioIbge:
+          type: integer
+          description: Destino da operação (local de incidência do IBS).
+        finalidadeUsoConsumoPessoal:
+          type: boolean
+          description: Declaração do comprador. Aquisição para uso ou consumo pessoal não gera crédito.
+        aliquotasNominaisInformadas: { $ref: "#/components/schemas/AliquotasNominaisInformadas" }
+        regraClassificacao: { $ref: "#/components/schemas/RegraClassificacao" }
+        propostas:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/PropostaEqualizador"
+    ResultadoEqualizador:
+      type: object
+      required: [dataFatoGerador, compradorRegime, compradorUf, compradorMunicipioIbge, compradorMunicipioNome, propostas, ranking, proveniencia]
+      properties:
+        dataFatoGerador: { type: string }
+        compradorRegime: { type: string }
+        compradorUf: { type: string }
+        compradorMunicipioIbge: { type: integer }
+        compradorMunicipioNome: { type: string }
+        finalidadeUsoConsumoPessoal: { type: boolean }
+        propostas:
+          type: array
+          items:
+            type: object
+            description: "`ResultadoProposta`: `indice`, `fornecedor`, `status` (OK | INDETERMINADO | COM_RESSALVA), `indeterminacoes[]`, `ressalvas[]`, `avisos[]`, `valores` (null se indeterminada), `itens[]`, `proveniencia` e os blocos da Fase 2 abaixo (não alteram status, valores nem ranking)."
+            properties:
+              comparacaoRegime:
+                oneOf: [{ $ref: "#/components/schemas/ComparacaoRegime" }, { type: "null" }]
+              simulacaoHibrida:
+                oneOf: [{ $ref: "#/components/schemas/SimulacaoHibrida" }, { type: "null" }]
+              impacto: { $ref: "#/components/schemas/MetricasImpacto" }
+              classificacao:
+                oneOf: [{ $ref: "#/components/schemas/Classificacao" }, { type: "null" }]
+              classificacaoMotivo: { type: string, description: "Presente quando `classificacao` é null (ex.: \"regra não configurada\")." }
+              decisaoComprador:
+                type: [object, "null"]
+                description: "Decisão ecoada (existe mesmo sem regra): `{ decisao, justificativaDecisao, sugeridaNoMomento }`."
+              avisoSituacaoFiscal:
+                type: [string, "null"]
+                description: "Presente em toda proposta com crédito > 0: \"Crédito sujeito à quitação do IBS/CBS pelo fornecedor — situação fiscal não verificada por este portal.\""
+              fundamentacaoCreditoCondicionado:
+                type: [object, "null"]
+                description: "Fundamentação oficial (tabela FUNDAMENTACAO_LEGAL, texto literal e `id`) sobre apropriação de crédito na extinção do débito; null se não existir na tabela."
+              verificacaoFiscalComprador:
+                type: [object, "null"]
+                description: "Eco de `verificacaoFiscalComprador` com o rótulo \"informado pelo comprador, não verificado pelo portal\"."
+        ranking:
+          oneOf:
+            - type: object
+              description: Ranking disponível.
+              required: [disponivel, criterio, posicoes, melhores, empateNoPrimeiro, savingMelhorVsPior, excluidas]
+              properties:
+                disponivel: { type: boolean, const: true }
+                criterio: { type: string, const: MELHOR_OPCAO_FINANCEIRA }
+                posicoes: { type: array, items: { type: object } }
+                melhores: { type: array, items: { type: integer } }
+                empateNoPrimeiro: { type: boolean }
+                savingMelhorVsPior: { $ref: "#/components/schemas/Decimal" }
+                excluidas:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      indice: { type: integer }
+                      motivo: { type: string }
+            - type: object
+              description: Ranking indisponível.
+              required: [disponivel, motivo, codigo]
+              properties:
+                disponivel: { type: boolean, const: false }
+                motivo: { type: string }
+                codigo: { type: string }
+        proveniencia: { $ref: "#/components/schemas/Proveniencia" }
+
+    # ---------- auditoria de NF-e ----------
+    EntradaAuditoria:
+      type: object
+      required: [xml]
+      additionalProperties: false
+      properties:
+        xml:
+          type: string
+          minLength: 1
+          description: Conteúdo do XML da NF-e (até 5 MiB).
+        aliquotasNominaisInformadas: { $ref: "#/components/schemas/AliquotasNominaisInformadas" }
+    ResultadoAuditoria:
+      type: object
+      required: [statusGeral, motivoStatusGeral, xsd, estruturaValida, chave, achados, documento, fatoGerador, incidencia, itens, totais, proveniencia]
+      properties:
+        statusGeral:
+          type: string
+          enum: [CONFORME, DIVERGENTE, NAO_VERIFICAVEL]
+        motivoStatusGeral: { type: string }
+        xsd:
+          type: object
+          required: [valido, erros, schema]
+          properties:
+            valido: { type: boolean }
+            erros: { type: array, items: { type: string } }
+            schema: { type: string, description: "Ex.: `nfe/nota.xsd`." }
+        estruturaValida:
+          type: boolean
+          description: "`false` quando o XML não valida no XSD (ex.: fora da ordem do leiaute). A auditoria dos valores continua."
+        chave:
+          type: object
+          required: [presente]
+          properties:
+            presente: { type: boolean }
+            chave: { type: string }
+            tamanhoValido: { type: boolean }
+            dvValido: { type: boolean }
+            dvInformado: { type: string }
+            dvCalculado: { type: string }
+        achados:
+          type: array
+          items:
+            type: object
+            required: [codigo, mensagem]
+            properties:
+              codigo: { type: string, description: "Ex.: `CHAVE_ACESSO_DV_INVALIDO`, `ESTRUTURA_FORA_DO_LEIAUTE`, `BASE_IBSCBS_DIFERE_DE_VPROD` (informativo)." }
+              mensagem: { type: string }
+              erros: { type: array, items: { type: string }, description: "Em `ESTRUTURA_FORA_DO_LEIAUTE`: erros do xmllint (até 50)." }
+        documento:
+          type: [object, "null"]
+          properties:
+            mod: { type: string }
+            dhEmi: { type: string }
+            emitenteCnpj: { type: string }
+            emitenteCrt: { type: string }
+            destinatarioUf: { type: string }
+        fatoGerador:
+          type: object
+          properties:
+            data: { type: [string, "null"] }
+            campo: { type: string, const: "ide/dhEmi" }
+            ano: { type: [integer, "null"] }
+        incidencia:
+          type: [object, "null"]
+          properties:
+            municipio: { type: [integer, "null"] }
+            campo:
+              type: [string, "null"]
+              enum: ["entrega/cMun", "dest/enderDest/cMun", "ide/cMunFGIBS", null]
+            explicacao: { type: string }
+        itens:
+          type: array
+          items:
+            type: object
+            description: "`ItemAuditoria`: `numero`, `status` (CONFORME | DIVERGENTE | NAO_VERIFICAVEL), `modo`, `origemAliquotas`, `motivo`, `entrada`, `estadoMotor`, `tributos` (comparação xml × oficial por CBS, IBS-UF, IBS-Mun e IS), `divergencias[]`, `memoriaCalculo`, `composicaoBase?` (informativa, quando vBC difere de vProd: vProd, vICMS, vPIS, vCOFINS, vBC, diferencaVBCMenosVProd, nota \"composição não verificada pelo portal\"; NÃO é regra validada)."
+        totais:
+          type: object
+          properties:
+            comparados: { type: boolean }
+            divergencias: { type: array, items: { type: object } }
+        proveniencia:
+          type: object
+          properties:
+            adapter: { type: string }
+            versaoBase: { type: [string, "null"] }
+            versaoMotor: { type: [string, "null"] }
+
+    # ---------- consulta de NF-e ----------
+    ConsultaNfeRequest:
+      type: object
+      required: [chave]
+      additionalProperties: false
+      properties:
+        chave:
+          type: string
+          minLength: 1
+          description: Chave de acesso de 44 dígitos (espaços e separadores são normalizados).
+    ConsultaNfeResponse:
+      type: object
+      required: [configurado, chave]
+      properties:
+        configurado: { type: boolean }
+        chave: { type: string }
+        mensagem: { type: string, description: Presente quando `configurado` é false. }
+        status: { type: string, enum: [OK, INDETERMINADO] }
+        xml: { type: string, description: Presente quando `status` é OK. }
+        codigo:
+          type: string
+          description: "Quando INDETERMINADO: `CHAVE_INVALIDA`, `CONSULTA_INDISPONIVEL`, `NFE_NAO_ENCONTRADA`, `CONSULTA_NAO_AUTORIZADA`, `CONSULTA_FALHOU` ou `RESPOSTA_INVALIDA`."
+        acao: { type: string }
+
+    # ---------- propostas ----------
+    ParseQuoteRequest:
+      type: object
+      required: [texto]
+      properties:
+        texto:
+          type: string
+          minLength: 1
+          maxLength: 500000
+          description: Texto da proposta.
+    CampoExtraido:
+      type: object
+      required: [valor, trecho]
+      properties:
+        valor: { type: [string, "null"] }
+        trecho:
+          type: [string, "null"]
+          description: Cópia literal do documento de onde o valor saiu. Obrigatória quando `valor` não é null.
+    ItemPropostaExtraido:
+      type: object
+      properties:
+        descricao: { $ref: "#/components/schemas/CampoExtraido" }
+        ncm: { $ref: "#/components/schemas/CampoExtraido" }
+        nbs: { $ref: "#/components/schemas/CampoExtraido" }
+        quantidade: { $ref: "#/components/schemas/CampoExtraido" }
+        unidade: { $ref: "#/components/schemas/CampoExtraido" }
+        valorUnitario: { $ref: "#/components/schemas/CampoExtraido" }
+    PropostaExtraida:
+      type: object
+      required: [fornecedor, cnpj, uf, regimeTributario, itens, avisos]
+      properties:
+        fornecedor: { $ref: "#/components/schemas/CampoExtraido" }
+        cnpj: { $ref: "#/components/schemas/CampoExtraido" }
+        uf: { $ref: "#/components/schemas/CampoExtraido" }
+        regimeTributario:
+          type: object
+          required: [valor, trecho]
+          properties:
+            valor: { type: [string, "null"], enum: [REGULAR, SIMPLES_NACIONAL, null] }
+            trecho: { type: [string, "null"] }
+        itens:
+          type: array
+          items:
+            $ref: "#/components/schemas/ItemPropostaExtraido"
+        avisos:
+          type: array
+          items: { type: string }
+          description: Ambiguidades e descartes, inclusive `IA indisponível — extração heurística` quando for o caso.
+    ParseQuoteResponse:
+      type: object
+      required: [adapter, proposta, textoExtraido]
+      properties:
+        adapter:
+          type: object
+          required: [id, tipo, rotulo]
+          properties:
+            id: { type: string, description: "`anthropic`, `openai-compatible` ou `heuristic`." }
+            tipo: { type: string, enum: [ia, heuristica] }
+            rotulo: { type: string, enum: [IA, "Heurística local"] }
+        proposta: { $ref: "#/components/schemas/PropostaExtraida" }
+        textoExtraido:
+          type: string
+          description: Texto extraído. Truncado em 20.000 caracteres com um marcador ao final.
+
+    # ---------- referência ----------
+    Uf:
+      type: object
+      required: [codigo, sigla, nome]
+      properties:
+        codigo: { type: integer }
+        sigla: { type: string }
+        nome: { type: string }
+    Municipio:
+      type: object
+      required: [codigoIbge, nome, uf]
+      properties:
+        codigoIbge: { type: integer }
+        nome: { type: string }
+        uf: { type: string }
+    UfsResponse:
+      type: object
+      required: [ufs, proveniencia]
+      properties:
+        ufs:
+          type: array
+          items: { $ref: "#/components/schemas/Uf" }
+        proveniencia: { $ref: "#/components/schemas/Proveniencia" }
+    MunicipiosResponse:
+      type: object
+      required: [uf, municipios, proveniencia]
+      properties:
+        uf: { type: string }
+        municipios:
+          type: array
+          items: { $ref: "#/components/schemas/Municipio" }
+        proveniencia: { $ref: "#/components/schemas/Proveniencia" }
+    NcmNbsItem:
+      type: object
+      required: [codigo, descricao, tipo, completo]
+      properties:
+        codigo: { type: string }
+        descricao: { type: string }
+        tipo: { type: string, enum: [NCM, NBS] }
+        completo:
+          type: boolean
+          description: "NCM com 8 dígitos ou NBS com 9. Só códigos completos são selecionáveis."
+        inicioVigencia: { type: string }
+        fimVigencia: { type: [string, "null"] }
+    NcmNbsResponse:
+      type: object
+      required: [itens, data, proveniencia]
+      properties:
+        itens:
+          type: array
+          items: { $ref: "#/components/schemas/NcmNbsItem" }
+        data: { type: string, format: date }
+        proveniencia: { $ref: "#/components/schemas/Proveniencia" }
+    ClassificacoesResponse:
+      description: Classificações vinculadas (OK) ou indeterminação (bloqueia a escolha na UI).
+      oneOf:
+        - type: object
+          required: [status, codigo, tipo, tpDoc, data, classificacoes, proveniencia]
+          properties:
+            status: { type: string, const: OK }
+            codigo: { type: string }
+            tipo: { type: string, enum: [NCM, NBS] }
+            tpDoc: { type: integer, enum: [55, 91] }
+            data: { type: string, format: date }
+            classificacoes:
+              type: array
+              items:
+                type: object
+                description: "`ClassificacaoTributaria`: `cClassTrib`, `cst`, `descricao`, `tipoAliquota`, `nomenclatura`, `percentuaisReducao {cbs, ibsUf, ibsMun}`, `flagsCredito`, `fundamentacaoLegal[]`, `exigeGrupoTributacaoRegular`, `calculoImplementado`, vigência."
+            proveniencia: { $ref: "#/components/schemas/Proveniencia" }
+        - $ref: "#/components/schemas/Indeterminado"

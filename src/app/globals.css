@@ -7,9 +7,24 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-sans: "IBM Plex Sans", "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  --font-heading: "Instrument Serif", "Iowan Old Style", Georgia, serif;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-soft: var(--success-soft);
+  --color-success-border: var(--success-border);
+  --color-danger: var(--danger);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-border: var(--danger-border);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-border: var(--warning-border);
+  --color-navy: var(--navy);
+  --color-navy-foreground: var(--navy-foreground);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -39,92 +54,313 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
-}
-
-:root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-}
-
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  /* Raios deliberadamente desiguais: controles pequenos, superfícies quase retas. */
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 6px;
+  --radius-2xl: 8px;
+  --radius-3xl: 10px;
+  --radius-4xl: 12px;
 }
 
 @layer base {
+  :root {
+    color-scheme: light;
+    /* Livro-razão editorial: papel quente, tinta azul-petróleo, uma só cor de destaque.
+       Verde-esmeralda só para economia/conforme; vermelho só para divergência; âmbar para ressalva/indeterminado. */
+    --navy: oklch(0.3 0.05 225);
+    --navy-foreground: oklch(0.985 0.004 85);
+    --background: oklch(0.972 0.007 85);
+    --foreground: oklch(0.22 0.025 235);
+    --card: oklch(0.996 0.003 85);
+    --card-foreground: oklch(0.22 0.025 235);
+    --popover: oklch(0.996 0.003 85);
+    --popover-foreground: oklch(0.22 0.025 235);
+    --primary: oklch(0.4 0.075 215);
+    --primary-foreground: oklch(0.99 0.004 85);
+    --secondary: oklch(0.94 0.01 85);
+    --secondary-foreground: oklch(0.28 0.04 225);
+    --muted: oklch(0.95 0.008 85);
+    --muted-foreground: oklch(0.43 0.02 235);
+    --accent: oklch(0.945 0.02 205);
+    --accent-foreground: oklch(0.3 0.05 225);
+    --destructive: oklch(0.5 0.18 27);
+    --border: oklch(0.88 0.01 85);
+    --input: oklch(0.6 0.015 235);
+    --ring: oklch(0.5 0.11 215);
+    --chart-1: oklch(0.5 0.09 215);
+    --chart-2: oklch(0.6 0.07 215);
+    --chart-3: oklch(0.45 0.1 160);
+    --chart-4: oklch(0.7 0.12 80);
+    --chart-5: oklch(0.5 0.18 27);
+    --radius: 0.375rem;
+    --success: oklch(0.4 0.1 160);
+    --success-foreground: oklch(0.99 0.005 160);
+    --success-soft: oklch(0.962 0.035 160);
+    --success-border: oklch(0.78 0.09 160);
+    --danger: oklch(0.5 0.18 27);
+    --danger-foreground: oklch(0.99 0.005 27);
+    --danger-soft: oklch(0.966 0.022 25);
+    --danger-border: oklch(0.8 0.09 25);
+    --warning: oklch(0.44 0.1 65);
+    --warning-foreground: oklch(0.99 0.005 85);
+    --warning-soft: oklch(0.975 0.045 88);
+    --warning-border: oklch(0.8 0.11 80);
+    --sidebar: oklch(0.985 0 0);
+    --sidebar-foreground: oklch(0.145 0 0);
+    --sidebar-primary: oklch(0.205 0 0);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.97 0 0);
+    --sidebar-accent-foreground: oklch(0.205 0 0);
+    --sidebar-border: oklch(0.922 0 0);
+    --sidebar-ring: oklch(0.708 0 0);
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
   * {
     @apply border-border outline-ring/50;
   }
-  body {
-    @apply bg-background text-foreground;
-  }
   html {
     @apply font-sans;
+    -webkit-text-size-adjust: 100%;
+    font-size: 16px;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    letter-spacing: 0;
+    font-feature-settings: "kern", "liga";
+    text-rendering: optimizeLegibility;
+  }
+  /* Escala tipográfica: título grande aperta, corpo neutro, rótulo pequeno abre. */
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-heading);
+    font-weight: 400;
+    color: var(--navy);
+  }
+  h1 {
+    font-size: clamp(2.125rem, 1.6rem + 2vw, 3rem);
+    line-height: 1.04;
+    letter-spacing: -0.02em;
+  }
+  h2 {
+    font-size: 1.625rem;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+  }
+  h3 {
+    font-size: 1.25rem;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+  }
+  h4,
+  h5 {
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  label,
+  legend,
+  dt {
+    letter-spacing: 0.01em;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  button,
+  summary,
+  select,
+  [role="tab"],
+  a {
+    touch-action: manipulation;
+  }
+  summary {
+    min-height: 2.75rem;
+  }
+  details > summary {
+    list-style: none;
+  }
+  details > summary::-webkit-details-marker {
+    display: none;
+  }
+  /* Interações com transição interrompível (nunca animation) e retorno imediato ao pressionar. */
+  a,
+  button,
+  summary,
+  input,
+  select,
+  textarea,
+  [role="tab"],
+  [data-slot="table-row"] {
+    transition-property: background-color, border-color, color, box-shadow, transform, opacity;
+    transition-duration: 0.3s;
+    transition-timing-function: var(--ease);
+  }
+  button:active:not(:disabled),
+  a[data-press]:active,
+  summary:active,
+  [role="tab"]:active {
+    transition-duration: 0.06s;
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--primary) 22%, transparent);
+  }
+}
+
+@layer components {
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-size: 0.9em;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+}
+
+/* Números grandes do veredito: serifa do título, algarismos alinhados. */
+.num-display {
+  font-family: var(--font-heading);
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.001ms !important;
+    transition-delay: 0ms !important;
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+  button:active:not(:disabled) {
+    transform: none !important;
+  }
+}
+
+/* Impressão A4 (Parecer de Cotação) */
+@page {
+  size: A4;
+  margin: 14mm 12mm;
+}
+@media print {
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+    font-size: 10.5pt;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    max-width: none !important;
+  }
+  .avoid-break {
+    break-inside: avoid;
+  }
+  details > summary {
+    list-style: none;
+  }
+  details:not([open]) > *:not(summary) {
+    display: block;
+  }
+  /* Tabelas cabem na largura da folha A4: nada de rolagem horizontal (que corta colunas no papel). */
+  [data-slot="table-container"] {
+    overflow: visible !important;
+  }
+  [data-slot="table"] {
+    table-layout: fixed;
+    width: 100% !important;
+    font-size: 8.5pt;
+  }
+  [data-slot="table"] th *,
+  [data-slot="table"] td * {
+    white-space: normal !important;
+    min-width: 0 !important;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  [data-slot="table"] th,
+  [data-slot="table"] td {
+    min-width: 0 !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    padding: 3pt 4pt !important;
+  }
+  /* Cabeçalho de cartão não fica sozinho no fim da página. */
+  h2,
+  h3,
+  h4,
+  [data-slot="card-header"],
+  [data-slot="card-title"] {
+    break-after: avoid;
+  }
+}
+
+tr[hidden] {
+  display: none;
+}
+
+/* Tabelas que viram blocos empilhados em telas estreitas (sem rolagem horizontal da página). */
+@media (max-width: 767px) {
+  .stack-table thead {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .stack-table,
+  .stack-table tbody,
+  .stack-table tfoot,
+  .stack-table tr {
+    display: block;
+    width: 100%;
+  }
+  .stack-table tr {
+    margin-bottom: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.25rem 0.75rem;
+    background: var(--card);
+  }
+  .stack-table tr[hidden] {
+    display: none !important;
+  }
+  .stack-table th[scope="row"] {
+    display: block;
+    width: 100%;
+    height: auto;
+    padding: 0.375rem 0;
+    white-space: normal;
+    border-bottom: 1px solid var(--border);
+  }
+  .stack-table td {
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.25rem 0;
+    text-align: right;
+    white-space: normal;
+  }
+  .stack-table td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    max-width: 55%;
+    text-align: left;
+    font-weight: 500;
+    color: var(--muted-foreground);
   }
 }
