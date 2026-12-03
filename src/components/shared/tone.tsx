@@ -32,7 +32,7 @@ export function Chip({ tone, children, className, ...rest }: { tone: Tone; child
   return (
     <span
       {...rest}
-      className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold leading-5 tracking-[0.02em]", CHIP[tone], className)}
+      className={cn("inline-flex max-w-full items-center gap-1 whitespace-normal rounded-full border px-2 py-0.5 text-left text-xs font-semibold leading-5 tracking-[0.02em] [overflow-wrap:anywhere]", CHIP[tone], className)}
     >
       {children}
     </span>

@@ -211,12 +211,14 @@
   }
 }
 
+@layer components {
 .num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums slashed-zero;
   font-size: 0.9em;
   letter-spacing: -0.01em;
   white-space: nowrap;
+}
 }
 
 /* Números grandes do veredito: serifa do título, algarismos alinhados. */
@@ -312,6 +314,7 @@ tr[hidden] {
 /* Tabelas que viram blocos empilhados em telas estreitas (sem rolagem horizontal da página). */
 @media (max-width: 767px) {
   .stack-table thead {
+    display: block;
     position: absolute;
     width: 1px;
     height: 1px;

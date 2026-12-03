@@ -15,7 +15,7 @@ export function SiteHeader() {
   return (
     <header className="no-print border-b border-border print:hidden">
       <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-x-6 px-4 md:px-8">
-        <Link href="/equalizador" className="flex min-h-14 items-baseline gap-2 rounded-sm outline-offset-4" aria-label="Compra Líquida — início">
+        <Link href="/equalizador" className="flex min-h-14 items-center gap-2 rounded-sm outline-offset-4" aria-label="Compra Líquida — início">
           <span className="font-heading text-[1.5rem] leading-none tracking-[-0.015em] text-navy">Compra Líquida</span>
         </Link>
         <nav aria-label="Principal" className="-mx-2 md:mx-0">

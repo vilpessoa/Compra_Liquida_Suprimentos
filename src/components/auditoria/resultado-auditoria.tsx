@@ -4,9 +4,23 @@ import { Ban, CheckCircle2, OctagonAlert, ShieldAlert } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Chip, Painel, type Tone } from "@/components/shared/tone";
 import { Recolhivel } from "@/components/shared/recolhivel";
-import { dataBr, mascaraCnpj, mascaraChave, moeda, moedaComSinal, pontosPercentuais } from "@/components/shared/format";
+import { dataBr, dataHoraDocumento, mascaraCnpj, mascaraChave, moeda, moedaComSinal, pontosPercentuais } from "@/components/shared/format";
 import type { ItemAuditoria, ResultadoAuditoria } from "@/lib/procurement/auditoria";
 import { cn } from "@/lib/utils";
+
+/** Títulos legíveis para os códigos técnicos devolvidos pela API (o código fica visível como apoio). */
+const TITULOS: Record<string, string> = {
+  ESTRUTURA_FORA_DO_LEIAUTE: "Arquivo fora da estrutura oficial",
+  BASE_IBSCBS_DIFERE_DE_VPROD: "Base de cálculo diferente do valor do produto",
+  CHAVE_ACESSO_DV_INVALIDO: "Chave de acesso com dígito verificador inválido",
+  CHAVE_ACESSO_AUSENTE: "Chave de acesso ausente",
+  CHAVE_ACESSO_TAMANHO_INVALIDO: "Chave de acesso com tamanho inválido",
+  ALIQUOTA_NAO_VERIFICAVEL_CONTRA_BASE_OFICIAL: "Alíquota não verificável na base oficial",
+  MOTOR_INDISPONIVEL: "Motor de cálculo indisponível",
+  MOTOR_LOCAL_NAO_VALIDADO: "Caso não validado no motor local",
+  MOTOR_REJEITOU_OPERACAO: "O motor oficial recusou o cálculo",
+};
+const titulo = (codigo: string) => TITULOS[codigo] ?? codigo;
 
 export const SELO_ARITMETICA = "verificação aritmética apenas";
 const TEXTO_ARITMETICA = "verificação aritmética apenas — alíquota não verificável contra base oficial";
@@ -62,7 +76,7 @@ function ItemBloco({ it }: { it: ItemAuditoria }) {
         {it.entrada?.ncm ? <span className="num text-xs text-muted-foreground">NCM {it.entrada.ncm}</span> : null}
       </div>
       {it.motivo ? (
-        <Painel tone="warn" titulo={`NÃO VERIFICÁVEL — ${it.motivo.codigo}`}>
+        <Painel tone="warn" titulo={`Não verificável — ${titulo(it.motivo.codigo)}`}>
           <p>{it.motivo.mensagem}</p>
           {it.motivo.acao ? <p className="font-medium">Ação: {it.motivo.acao}</p> : null}
         </Painel>
@@ -209,9 +223,9 @@ export function ResultadoAuditoriaView({ r }: { r: ResultadoAuditoria }) {
           <span className="text-muted-foreground">→</span>
           <span>Destinatário {d?.destinatarioUf ? `(${d.destinatarioUf})` : "—"}</span>
           <span className="text-muted-foreground">·</span>
-          <span>Emissão {d?.dhEmi ?? "—"}</span>
+          <span>Emissão {d?.dhEmi ? dataHoraDocumento(d.dhEmi) : "—"}</span>
         </p>
-        <p className="num break-all text-[0.8125rem] text-muted-foreground">
+        <p className="num whitespace-normal break-all text-[0.8125rem] text-muted-foreground">
           {r.chave.chave ? mascaraChave(r.chave.chave) : <span className="font-sans">chave não consta do XML</span>}{" "}
           {r.chave.presente ? (
             r.chave.dvValido ? (
@@ -226,7 +240,7 @@ export function ResultadoAuditoriaView({ r }: { r: ResultadoAuditoria }) {
       {r.achados.length > 0 ? (
         <div className="space-y-2" data-testid="auditoria-achados">
           {r.achados.map((a, i) => (
-            <Painel key={i} tone={/INVALID|DIVERG/i.test(a.codigo) ? "danger" : "warn"} titulo={a.codigo}>
+            <Painel key={i} tone={/INVALID|DIVERG/i.test(a.codigo) ? "danger" : "warn"} titulo={titulo(a.codigo)}>
               <p>{a.mensagem}</p>
               {a.erros && a.erros.length > 0 ? (
                 <Recolhivel titulo={`Ver erros de leiaute (${a.erros.length})`} className="border-t-0">

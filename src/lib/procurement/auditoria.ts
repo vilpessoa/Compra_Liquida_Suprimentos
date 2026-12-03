@@ -547,7 +547,7 @@ export async function auditarNfe(entrada: EntradaAuditoria, deps: DepsAuditoria)
   if (comBaseDiferente.length > 0) {
     achados.push({
       codigo: "BASE_IBSCBS_DIFERE_DE_VPROD",
-      mensagem: `Informativo (não é divergência): em ${comBaseDiferente.length} item(ns) (${comBaseDiferente.join(", ")}) a base do IBS/CBS (gIBSCBS/vBC) difere de vProd. Veja composicaoBase em cada item: ${NOTA_COMPOSICAO_BASE}.`,
+      mensagem: `Informativo (não é divergência): em ${comBaseDiferente.length} item(ns) (${comBaseDiferente.join(", ")}) a base do IBS/CBS (gIBSCBS/vBC) difere do valor do produto (vProd), por exemplo por exclusão de ICMS, PIS e COFINS. A composição aparece nos detalhes de cada item; ${NOTA_COMPOSICAO_BASE}.`,
     });
   }
 

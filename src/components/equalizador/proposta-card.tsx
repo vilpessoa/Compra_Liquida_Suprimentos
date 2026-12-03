@@ -49,7 +49,7 @@ export function PropostaCard({
 
   return (
     <Card className="min-w-0" data-testid={`proposta-${indice + 1}`}>
-      <CardHeader className="flex-row items-center justify-between gap-2">
+      <CardHeader className="flex items-center justify-between gap-2">
         <CardTitle>Proposta {indice + 1}</CardTitle>
         {podeRemover ? (
           <Button type="button" variant="ghost" size="sm" onClick={onRemover} aria-label={`Remover proposta ${indice + 1}`}>

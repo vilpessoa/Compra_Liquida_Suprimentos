@@ -374,7 +374,7 @@ function DetalheItem({ it, aberto }: { it: ItemResultado; aberto?: boolean }) {
       <summary className="flex min-h-11 cursor-pointer flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2.5 text-sm font-medium hover:text-primary">
         <span>Item {it.numero}</span>
         <span className="[overflow-wrap:anywhere]">{it.descricao}</span>
-        <span className="num text-xs text-muted-foreground">
+        <span className="num whitespace-normal text-xs text-muted-foreground">
           {it.ncm ? `NCM ${it.ncm}` : `NBS ${it.nbs}`} · {numero(it.quantidade)} {it.unidade} × {moeda(it.valorUnitario)} = {moeda(it.valorOperacao)}
         </span>
         {it.indeterminacoes.length > 0 ? <Chip tone="warn">INDETERMINADO</Chip> : null}

@@ -49,6 +49,14 @@ export function dataBr(iso: string | null | undefined): string {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
 }
 
+/** Data e hora como escritas no documento fiscal (sem converter fuso), ex.: 17/11/2026 10:56:18 (UTC−03:00). */
+export function dataHoraDocumento(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})?/.exec(iso);
+  if (!m) return iso;
+  const fuso = m[7] ? (m[7] === "Z" ? " (UTC)" : ` (UTC${m[7].replace("-", "−")})`) : "";
+  return `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}${m[6] ? `:${m[6]}` : ""}${fuso}`;
+}
+
 export function dataHoraBr(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
