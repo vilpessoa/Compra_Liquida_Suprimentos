@@ -1120,3 +1120,15 @@ e outros) não são dependências do artefato distribuído e não entram nesta t
 - Plugins de build Maven: não são distribuídos, não foram licenciados.
 - Revisão jurídica: não feita. A identificação dos tipos foi feita por leitura do texto e comparação com os textos
   padrão, sem ferramenta de SPDX.
+
+## Fontes da interface (self-hosted via @fontsource)
+
+| Pacote | Versão | Licença (lida do package.json do pacote) |
+|---|---|---|
+| @fontsource/instrument-serif | 5.3.0 | OFL-1.1 |
+| @fontsource/ibm-plex-sans | 5.3.0 | OFL-1.1 |
+| @fontsource/ibm-plex-mono | 5.3.0 | OFL-1.1 |
+
+As fontes são distribuídas sob a SIL Open Font License 1.1, que permite uso, embutimento e redistribuição
+junto com software, desde que a licença acompanhe as fontes e elas não sejam vendidas isoladamente.
+O texto da licença acompanha cada pacote em `node_modules/@fontsource/<pacote>/LICENSE`.
